@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>Kutumba Finance</title>
+    <meta name="description" content="Kutumba Finance — Private family and personal wealth ledger for bank & cash tracking, expenses, income, chitty, business, vehicles, and rent." />
+    <meta property="og:title" content="Kutumba Finance" />
+    <meta property="og:description" content="Private family and personal wealth ledger for bank & cash tracking, expenses, income, chitty, business, vehicles, and rent." />
+    <meta property="og:type" content="website" />
+    <!-- Pearl Aurora Luxury 5.0 palette tokens: Pearl Ivory #FAF8F3 / #FBF9F5, Emerald #047857 / #064E3B -->
+    <meta name="theme-color" content="#047857" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Kutumba Finance" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <script>
+      try {
+        if (window.localStorage) {
+          if (window.localStorage.getItem('kutumba_theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.dataset.theme = 'dark';
+            document.documentElement.style.colorScheme = 'dark';
+            var m = document.querySelector('meta[name="theme-color"]');
+            if (m) m.setAttribute('content', '#071410');
+          }
+          var savedScene = window.localStorage.getItem('kutumba_bg_scene');
+          if (savedScene) {
+            document.documentElement.dataset.scene = savedScene;
+          }
+        }
+      } catch (e) {}
+    </script>
+  </head>
+  <body class="bg-[#FAF8F3] dark:bg-[#071410] text-[#0F172A] dark:text-emerald-50 antialiased selection:bg-[#0D9488] selection:text-white">
+    <div id="root">
+      <div class="min-h-screen bg-[#FAF8F3] dark:bg-[#071410] bg-[radial-gradient(ellipse_at_top_left,_rgba(20,184,166,0.14),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(124,58,237,0.10),_transparent_55%)] flex flex-col items-center justify-center p-6 text-center">
+        <div class="w-16 h-16 rounded-2xl bg-white/90 dark:bg-[#0F241D]/95 border border-[#E5E7EB] dark:border-emerald-800/60 shadow-lg ring-2 ring-[#D4AF37]/40 flex items-center justify-center overflow-hidden mb-4">
+          <img src="/pwa-192x192.png" alt="Kutumba Finance" class="w-full h-full object-contain p-1" />
+        </div>
+        <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-[#064E3B] dark:text-emerald-200 mb-1">
+          Kutumba Finance
+        </h1>
+        <p class="text-xs font-medium text-slate-500 dark:text-emerald-300/80 mb-3">Kutumba Family Finance</p>
+        <div class="w-5 h-5 rounded-full border-2 border-emerald-200 dark:border-emerald-900 border-t-[#047857] dark:border-t-emerald-400 animate-spin"></div>
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

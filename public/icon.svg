@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="emeraldLuxuryBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#064E3B" />
+      <stop offset="52%" stop-color="#047857" />
+      <stop offset="100%" stop-color="#0D9488" />
+    </linearGradient>
+    <radialGradient id="auroraGlow" cx="25%" cy="20%" r="75%">
+      <stop offset="0%" stop-color="#34D399" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="#0D9488" stop-opacity="0.08" />
+      <stop offset="100%" stop-color="#064E3B" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="champagneGold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="45%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#D4AF37" />
+    </linearGradient>
+    <linearGradient id="pearlCrest" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#FAF8F3" stop-opacity="0.88" />
+    </linearGradient>
+    <filter id="softElevation" x="-18%" y="-18%" width="136%" height="136%">
+      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#022C22" flood-opacity="0.42" />
+    </filter>
+  </defs>
+
+  <!-- Rounded Emerald Shield Background -->
+  <rect width="512" height="512" rx="116" fill="url(#emeraldLuxuryBg)" />
+  <rect width="512" height="512" rx="116" fill="url(#auroraGlow)" />
+
+  <!-- Champagne Gold Inner Filigree Ring -->
+  <rect x="26" y="26" width="460" height="460" rx="96" fill="none" stroke="url(#champagneGold)" stroke-opacity="0.42" stroke-width="4" />
+
+  <!-- Architectural Family Home Crest -->
+  <path
+    d="M256 96 L402 214 C408 219 405 228 397 228 L368 228 L368 378 C368 396 354 410 336 410 L176 410 C158 410 144 396 144 378 L144 228 L115 228 C107 228 104 219 110 214 Z"
+    fill="#FFFFFF"
+    fill-opacity="0.14"
+    stroke="url(#pearlCrest)"
+    stroke-opacity="0.45"
+    stroke-width="3"
+    filter="url(#softElevation)"
+  />
+
+  <!-- Crisp Centered Gold Rupee Emblem -->
+  <g transform="translate(194, 186)" fill="url(#champagneGold)" filter="url(#softElevation)">
+    <rect x="0" y="0" width="124" height="22" rx="11" />
+    <rect x="0" y="38" width="124" height="22" rx="11" />
+    <path
+      d="M20 0 H76 C103 0 120 17 120 42 C120 67 103 86 74 90 L46 93 L106 168 C111 174 109 184 101 188 C94 192 85 190 80 183 L14 97 C10 92 9 85 11 79 C14 73 20 70 26 70 H68 C84 70 95 59 95 44 C95 30 84 20 68 20 H20 Z"
+    />
+  </g>
+
+  <!-- Subtle Gold Star Accent -->
+  <circle cx="364" cy="144" r="18" fill="url(#champagneGold)" />
+  <path d="M364 132 L367.5 140.5 L376.5 141 L369.5 147 L371.8 156 L364 151 L356.2 156 L358.5 147 L351.5 141 L360.5 140.5 Z" fill="#064E3B" />
+</svg>

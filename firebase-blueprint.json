@@ -1,0 +1,1101 @@
+{
+  "entities": {
+    "TestConnection": {
+      "title": "TestConnection",
+      "description": "Connectivity verification document for startup health check.",
+      "type": "object",
+      "properties": {
+        "ok": { "type": "boolean" }
+      }
+    },
+    "UserWorkspace": {
+      "title": "UserWorkspace",
+      "description": "Non-PII root metadata for an individual user financial workspace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user"] },
+        "syncRevision": { "type": "number" },
+        "lastAutoBackupDateIST": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "syncRevision", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated PII profile belonging strictly to the authenticated user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "email", "createdAt", "updatedAt"]
+    },
+    "UserFinanceSettings": {
+      "title": "UserFinanceSettings",
+      "description": "Per-user workspace settings, module visibility, dashboard card visibility, branding, and categories.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "appTitle": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "branding": { "type": "object" },
+        "modules": { "type": "object" },
+        "dashboardCards": { "type": "object" },
+        "moduleOrder": { "type": "array" },
+        "businessCategories": { "type": "array" },
+        "businessNames": { "type": "array" },
+        "deletedCategoryIds": { "type": "array" },
+        "workspaceMode": { "type": "string", "enum": ["personal", "family"] },
+        "themeAccent": { "type": "string", "enum": ["emerald", "teal", "gold", "sapphire"] },
+        "language": { "type": "string", "enum": ["en", "kn", "ta", "te", "ml", "hi"] },
+        "familyMembers": { "type": "array" },
+        "activeMemberName": { "type": "string", "maxLength": 80 },
+        "categories": { "type": "array" },
+        "autoLockMinutes": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "vehicleSettings": { "type": "object" },
+        "appliedMutationIds": { "type": "array" },
+        "syncConflicts": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "appTitle", "modules", "dashboardCards", "categories", "currency", "createdAt", "updatedAt"]
+    },
+    "BankAccount": {
+      "title": "BankAccount",
+      "description": "User bank or cash wallet account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "accountType": { "type": "string", "enum": ["bank", "cash"] },
+        "accountSubtype": { "type": "string", "enum": ["Savings", "Current", "Joint", "Cash", "UPI"] },
+        "nickname": { "type": "string", "maxLength": 80 },
+        "accountHolder": { "type": "string", "maxLength": 120 },
+        "accountStatus": { "type": "string", "enum": ["Active", "Inactive"] },
+        "accountNumberMask": { "type": "string", "maxLength": 40 },
+        "openingBalance": { "type": "number" },
+        "openingBalanceDate": { "type": "string", "maxLength": 30 },
+        "currentBalance": { "type": "number" },
+        "lastReconciledAt": { "type": "string", "maxLength": 40 },
+        "lastReconciledBalance": { "type": "number" },
+        "reconciliationHistory": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "currentBalance", "createdAt", "updatedAt"]
+    },
+    "BankTransfer": {
+      "title": "BankTransfer",
+      "description": "Self-transfer between family bank accounts and cash wallets.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "fromAccountId": { "type": "string", "maxLength": 128 },
+        "toAccountId": { "type": "string", "maxLength": 128 },
+        "amount": { "type": "number" },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "enteredBy": { "type": "string", "maxLength": 80 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "date", "fromAccountId", "toAccountId", "amount", "createdAt", "updatedAt"]
+    },
+    "RentalHouse": {
+      "title": "RentalHouse",
+      "description": "User rental property with tenant, rent, BESCOM, and monthly records.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "address": { "type": "string", "maxLength": 300 },
+        "tenantName": { "type": "string", "maxLength": 120 },
+        "tenantContact": { "type": "string", "maxLength": 40 },
+        "monthlyRent": { "type": "number" },
+        "rentDueDate": { "type": "number" },
+        "rentStatus": { "type": "string", "enum": ["paid", "received", "pending", "overdue", "partial"] },
+        "rentPaymentDate": { "type": "string", "maxLength": 40 },
+        "bescomAccountNumber": { "type": "string", "maxLength": 60 },
+        "bescomAmount": { "type": "number" },
+        "bescomDueDate": { "type": "string", "maxLength": 40 },
+        "bescomStatus": { "type": "string", "enum": ["paid", "unpaid"] },
+        "bescomPaymentDate": { "type": "string", "maxLength": 40 },
+        "otherCharges": { "type": "number" },
+        "otherChargesNotes": { "type": "string", "maxLength": 500 },
+        "monthlyRecords": { "type": "object" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "photos": { "type": "array" },
+        "paymentHistory": { "type": "array" },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "monthlyRent", "rentStatus", "bescomStatus", "createdAt", "updatedAt"]
+    },
+    "IncomeRecord": {
+      "title": "IncomeRecord",
+      "description": "User income transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "amount": { "type": "number" },
+        "source": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 120 },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 500 },
+        "receivedBy": { "type": "string", "maxLength": 80 },
+        "isRecurring": { "type": "boolean" },
+        "incomeStatus": { "type": "string", "enum": ["received", "expected"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "receiptUrl": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "date", "amount", "source", "category", "createdAt", "updatedAt"]
+    },
+    "ExpenseRecord": {
+      "title": "ExpenseRecord",
+      "description": "User expense transaction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "categoryId": { "type": "string", "maxLength": 128 },
+        "categoryName": { "type": "string", "maxLength": 120 },
+        "subcategory": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "expenseScope": { "type": "string", "enum": ["daily", "monthly"] },
+        "payee": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 500 },
+        "enteredBy": { "type": "string", "maxLength": 80 },
+        "paymentStatus": { "type": "string", "enum": ["paid", "received", "pending", "overdue", "partial"] },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "isRecurring": { "type": "boolean" },
+        "isFixed": { "type": "boolean" },
+        "receiptUrl": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "vehicleId": { "type": "string", "maxLength": 128 },
+        "vehicleSourceType": { "type": "string", "enum": ["fuel", "maintenance", "document"] },
+        "vehicleSourceId": { "type": "string", "maxLength": 128 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "date", "categoryId", "categoryName", "amount", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "BusinessRecord": {
+      "title": "BusinessRecord",
+      "description": "User business settlement, income, or expense entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "date": { "type": "string", "maxLength": 20 },
+        "businessName": { "type": "string", "maxLength": 120 },
+        "entryType": { "type": "string", "enum": ["settlement", "income", "expense"] },
+        "sourceName": { "type": "string", "maxLength": 120 },
+        "category": { "type": "string", "maxLength": 120 },
+        "grossSales": { "type": "number" },
+        "otherIncome": { "type": "number" },
+        "platformCommission": { "type": "number" },
+        "advertisingExpenses": { "type": "number" },
+        "groceryDeductions": { "type": "number" },
+        "otherExpenses": { "type": "number" },
+        "customFields": { "type": "array" },
+        "netSettlement": { "type": "number" },
+        "actualBankReceived": { "type": "number" },
+        "pendingPayout": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["paid", "pending"] },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "settlementDate": { "type": "string", "maxLength": 20 },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "receiptUrl": { "type": "string", "maxLength": 500 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "date", "sourceName", "grossSales", "netSettlement", "actualBankReceived", "pendingPayout", "createdAt", "updatedAt"]
+    },
+    "SavingsGoal": {
+      "title": "SavingsGoal",
+      "description": "User savings goal and deposit history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "investmentType": { "type": "string", "maxLength": 80 },
+        "goldGrams": { "type": "number" },
+        "targetAmount": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "targetDate": { "type": "string", "maxLength": 20 },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "depositHistory": { "type": "array" },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "targetAmount", "currentAmount", "createdAt", "updatedAt"]
+    },
+    "LoanRecord": {
+      "title": "LoanRecord",
+      "description": "User loan and EMI repayment history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "lender": { "type": "string", "maxLength": 120 },
+        "originalAmount": { "type": "number" },
+        "interestRate": { "type": "number" },
+        "emiAmount": { "type": "number" },
+        "paymentDueDate": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "amountPaid": { "type": "number" },
+        "remainingBalance": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "paymentHistory": { "type": "array" },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "lender", "originalAmount", "emiAmount", "amountPaid", "remainingBalance", "createdAt", "updatedAt"]
+    },
+    "MoneyGivenRecord": {
+      "title": "MoneyGivenRecord",
+      "description": "User lent or borrowed money and repayment installments.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "direction": { "type": "string", "enum": ["given", "borrowed"] },
+        "personName": { "type": "string", "maxLength": 120 },
+        "contact": { "type": "string", "maxLength": 60 },
+        "amountGiven": { "type": "number" },
+        "dateGiven": { "type": "string", "maxLength": 20 },
+        "expectedReturnDate": { "type": "string", "maxLength": 20 },
+        "amountReturned": { "type": "number" },
+        "remainingAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["pending", "partial", "returned"] },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "returnHistory": { "type": "array" },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "personName", "amountGiven", "amountReturned", "remainingAmount", "status", "createdAt", "updatedAt"]
+    },
+    "RecurringReminder": {
+      "title": "RecurringReminder",
+      "description": "User bill or payment reminder.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "amount": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "frequency": { "type": "string", "enum": ["this_month", "monthly", "quarterly", "annual", "one-time"] },
+        "reminderDaysBefore": { "type": "number" },
+        "reminderTime": { "type": "string", "maxLength": 10 },
+        "reminderMessage": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["paid", "received", "pending", "overdue", "partial"] },
+        "paused": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 80 },
+        "relatedType": { "type": "string", "enum": ["house_rent", "house_bescom", "household_expense", "money_given", "custom"] },
+        "relatedId": { "type": "string", "maxLength": 128 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "amount", "dueDate", "frequency", "status", "createdAt", "updatedAt"]
+    },
+    "UserAttachment": {
+      "title": "UserAttachment",
+      "description": "Bounded compressed receipt photo or document stored securely per user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "documentType": { "type": "string", "maxLength": 60 },
+        "filename": { "type": "string", "maxLength": 160 },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "dataUrl": { "type": "string", "maxLength": 550000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "filename", "mimeType", "dataUrl", "createdAt", "updatedAt"]
+    },
+    "UserCloudBackup": {
+      "title": "UserCloudBackup",
+      "description": "Per-user automatic or manual verified cloud backup stored in Firestore.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "createdAtIST": { "type": "string", "maxLength": 40 },
+        "sizeBytes": { "type": "number" },
+        "checksumSha256": { "type": "string", "maxLength": 128 },
+        "encrypted": { "type": "boolean" },
+        "verified": { "type": "boolean" },
+        "source": { "type": "string", "enum": ["auto", "manual", "pre_restore"] },
+        "destination": { "type": "string", "enum": ["firebase_cloud", "google_drive"] },
+        "status": { "type": "string", "enum": ["success", "failed"] },
+        "error": { "type": "string", "maxLength": 500 },
+        "recordCounts": { "type": "object" },
+        "snapshot": { "type": "object" },
+        "snapshotChunked": { "type": "boolean" },
+        "chunkCount": { "type": "number" },
+        "chunkFormat": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "fileName", "createdAtIST", "sizeBytes", "checksumSha256", "encrypted", "verified", "source", "destination", "status", "createdAt", "updatedAt"]
+    },
+    "UserCloudBackupChunk": {
+      "title": "UserCloudBackupChunk",
+      "description": "Ordered canonical JSON snapshot shard for large per-user cloud backups.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "backupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chunkIndex": { "type": "number" },
+        "totalChunks": { "type": "number" },
+        "chunkSha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "payload": { "type": "string", "minLength": 1, "maxLength": 450000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "backupId", "chunkIndex", "totalChunks", "chunkSha256", "payload", "createdAt", "updatedAt"]
+    },
+    "UserAuditLog": {
+      "title": "UserAuditLog",
+      "description": "Immutable per-user audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "maxLength": 40 },
+        "action": { "type": "string", "enum": ["create", "update", "delete", "settings", "auth", "backup"] },
+        "entity": { "type": "string", "maxLength": 100 },
+        "details": { "type": "string", "maxLength": 500 },
+        "user": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "timestamp", "action", "entity", "details", "user", "createdAt"]
+    },
+    "AdminWorkspace": {
+      "title": "AdminWorkspace",
+      "description": "Root synchronization metadata for the dedicated Workspace Admin Firestore backup/sync namespace.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["workspace_admin"] },
+        "syncRevision": { "type": "number" },
+        "lastSyncedAt": { "type": "string", "maxLength": 40 },
+        "schemaVersion": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "syncRevision", "schemaVersion", "createdAt", "updatedAt"]
+    },
+    "AdminCredentials": {
+      "title": "AdminCredentials",
+      "description": "Isolated hashed Workspace Admin login and recovery credentials (never plaintext).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "salt": { "type": "string", "maxLength": 128 },
+        "passwordHash": { "type": "string", "maxLength": 256 },
+        "securityQuestion": { "type": "string", "maxLength": 200 },
+        "securityAnswerHash": { "type": "string", "maxLength": 320 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "salt", "passwordHash", "createdAt", "updatedAt"]
+    },
+    "AdminUserActivity": {
+      "title": "AdminUserActivity",
+      "description": "Workspace Admin user login and session monitoring snapshot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storeJson": { "type": "string", "maxLength": 750000 },
+        "userCount": { "type": "number" },
+        "sessionCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "storeJson", "userCount", "sessionCount", "createdAt", "updatedAt"]
+    },
+    "AdminAttachment": {
+      "title": "AdminAttachment",
+      "description": "Bounded uploaded receipt or branding asset mirrored for Workspace Admin Render restart restoration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "relativePath": { "type": "string", "maxLength": 240 },
+        "documentType": { "type": "string", "maxLength": 60 },
+        "filename": { "type": "string", "maxLength": 160 },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "dataUrl": { "type": "string", "maxLength": 550000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "relativePath", "filename", "mimeType", "dataUrl", "createdAt", "updatedAt"]
+    },
+    "BusinessProfile": {
+      "title": "BusinessProfile",
+      "description": "Business entity configuration with industry type.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "industryType": { "type": "string" }
+      },
+      "required": ["id", "userId", "name", "industryType"]
+    },
+    "BusinessParty": {
+      "title": "BusinessParty",
+      "description": "Customer or supplier credit and payment ledger.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "partyType": { "type": "string", "enum": ["customer", "supplier"] },
+        "name": { "type": "string" },
+        "balanceAmount": { "type": "number" }
+      },
+      "required": ["id", "userId", "partyType", "name", "balanceAmount"]
+    },
+    "BusinessInventoryItem": {
+      "title": "BusinessInventoryItem",
+      "description": "Business stock item with quantity and reorder threshold.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "itemName": { "type": "string" },
+        "quantityOnHand": { "type": "number" }
+      },
+      "required": ["id", "userId", "itemName", "quantityOnHand"]
+    },
+    "CreditCardRecord": {
+      "title": "CreditCardRecord",
+      "description": "Credit card profile storing strictly masked last 4 digits only.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "cardName": { "type": "string" },
+        "issuerBank": { "type": "string" },
+        "last4": { "type": "string", "pattern": "^[0-9]{4}$" },
+        "creditLimit": { "type": "number" },
+        "currentOutstanding": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive"] }
+      },
+      "required": ["id", "userId", "cardName", "issuerBank", "last4", "creditLimit", "currentOutstanding", "status"]
+    },
+    "CreditCardTransaction": {
+      "title": "CreditCardTransaction",
+      "description": "Credit card swipe or EMI purchase without double-deducting bank balance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "date": { "type": "string" },
+        "amount": { "type": "number" },
+        "categoryName": { "type": "string" },
+        "merchant": { "type": "string" }
+      },
+      "required": ["id", "userId", "cardId", "date", "amount", "categoryName", "merchant"]
+    },
+    "CreditCardPayment": {
+      "title": "CreditCardPayment",
+      "description": "Credit card bill payment linked to a bank account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "cardId": { "type": "string" },
+        "date": { "type": "string" },
+        "amount": { "type": "number" },
+        "bankAccountId": { "type": "string" }
+      },
+      "required": ["id", "userId", "cardId", "date", "amount", "bankAccountId"]
+    },
+    "BudgetRule": {
+      "title": "BudgetRule",
+      "description": "Monthly or recurring category spending limit and threshold alert.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "limitAmount": { "type": "number" }
+      },
+      "required": ["id", "userId", "monthKey", "categoryId", "categoryName", "limitAmount"]
+    },
+    "VehicleProfile": {
+      "title": "VehicleProfile",
+      "description": "User or family motorcycle, scooter, car, or commercial vehicle profile.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "vehicleType": { "type": "string", "enum": ["motorcycle", "scooter", "car", "other"] },
+        "registrationNumber": { "type": "string" },
+        "fuelType": { "type": "string", "enum": ["petrol", "diesel", "electric", "cng", "hybrid"] },
+        "initialOdometer": { "type": "number" },
+        "currentOdometer": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "inactive", "sold"] }
+      },
+      "required": ["id", "userId", "name", "vehicleType", "registrationNumber", "fuelType", "initialOdometer", "currentOdometer", "status"]
+    },
+    "VehicleTripRecord": {
+      "title": "VehicleTripRecord",
+      "description": "Daily vehicle driving KM or optional GPS trip log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "date": { "type": "string" },
+        "entryMethod": { "type": "string", "enum": ["odometer", "direct_km", "gps"] },
+        "distanceKm": { "type": "number" },
+        "purpose": { "type": "string", "enum": ["office", "personal", "family", "business", "shopping", "other"] }
+      },
+      "required": ["id", "userId", "vehicleId", "date", "entryMethod", "distanceKm", "purpose"]
+    },
+    "VehicleFuelLog": {
+      "title": "VehicleFuelLog",
+      "description": "Vehicle fuel or EV charging refill log synced with Kutumba expenses.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "date": { "type": "string" },
+        "odometer": { "type": "number" },
+        "fuelType": { "type": "string", "enum": ["petrol", "diesel", "electric", "cng", "hybrid"] },
+        "quantity": { "type": "number" },
+        "pricePerUnit": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "bankAccountId": { "type": "string" },
+        "isFullTank": { "type": "boolean" }
+      },
+      "required": ["id", "userId", "vehicleId", "date", "odometer", "fuelType", "quantity", "pricePerUnit", "totalAmount", "bankAccountId", "isFullTank"]
+    },
+    "VehicleMaintenanceLog": {
+      "title": "VehicleMaintenanceLog",
+      "description": "Vehicle service, emergency repair, and component replacement record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "date": { "type": "string" },
+        "odometer": { "type": "number" },
+        "logKind": { "type": "string", "enum": ["regular", "emergency", "component", "make_service"] },
+        "totalCost": { "type": "number" },
+        "bankAccountId": { "type": "string" }
+      },
+      "required": ["id", "userId", "vehicleId", "date", "odometer", "logKind", "totalCost", "bankAccountId"]
+    },
+    "VehicleServiceSchedule": {
+      "title": "VehicleServiceSchedule",
+      "description": "Customizable vehicle maintenance interval rule with km and date triggers.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "itemName": { "type": "string" },
+        "triggerMode": { "type": "string", "enum": ["km", "date", "whichever_first"] },
+        "active": { "type": "boolean" }
+      },
+      "required": ["id", "userId", "vehicleId", "itemName", "triggerMode", "active"]
+    },
+    "VehicleDocumentRecord": {
+      "title": "VehicleDocumentRecord",
+      "description": "Vehicle RC, insurance, PUC, licence, or warranty document record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "vehicleId": { "type": "string" },
+        "documentType": { "type": "string", "enum": ["rc", "insurance", "puc", "driving_licence", "purchase", "warranty", "service", "other"] },
+        "title": { "type": "string" }
+      },
+      "required": ["id", "userId", "vehicleId", "documentType", "title"]
+    },
+    "UserActivitySession": {
+      "title": "UserActivitySession",
+      "description": "Isolated per-session customer login and usage monitoring record (zero financial data).",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "userId": { "type": "string" },
+        "userName": { "type": "string" },
+        "email": { "type": "string" },
+        "loginMethod": { "type": "string", "enum": ["Google", "Email", "Admin"] },
+        "loginAt": { "type": "string" },
+        "loginDateIST": { "type": "string" },
+        "logoutAt": { "type": "string" },
+        "lastHeartbeatAt": { "type": "string" },
+        "activeSeconds": { "type": "number" },
+        "durationSource": { "type": "string", "enum": ["measured", "estimated"] },
+        "status": { "type": "string", "enum": ["active", "ended", "timed_out"] },
+        "closeReason": { "type": "string", "enum": ["logout", "browser_close", "timeout"] },
+        "deviceId": { "type": "string" },
+        "deviceLabel": { "type": "string" },
+        "browserName": { "type": "string" },
+        "osName": { "type": "string" },
+        "deviceType": { "type": "string", "enum": ["Desktop", "Mobile", "Tablet", "Unknown"] },
+        "activeIntervals": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "userId", "userName", "loginMethod", "loginAt", "loginDateIST", "lastHeartbeatAt", "activeSeconds", "durationSource", "status", "createdAt", "updatedAt"]
+    },
+    "AdminUserActivityArchive": {
+      "title": "AdminUserActivityArchive",
+      "description": "Monthly archive shard of customer login and usage sessions for Workspace Admin.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "monthKey": { "type": "string" },
+        "storeJson": { "type": "string", "maxLength": 750000 },
+        "sessionCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "monthKey", "storeJson", "sessionCount", "createdAt", "updatedAt"]
+    },
+    "ChittiRecord": {
+      "title": "ChittiRecord",
+      "description": "User Chitty (Chit Fund) record with single/double bidding and payment history.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "setupType": { "type": "string", "enum": ["new", "running"] },
+        "totalPotAmount": { "type": "number" },
+        "monthlyInstallment": { "type": "number" },
+        "totalMonths": { "type": "number" },
+        "startDate": { "type": "string", "maxLength": 20 },
+        "prizeTaken": { "type": "boolean" },
+        "prizeReceivedDate": { "type": "string", "maxLength": 20 },
+        "actualCashReceived": { "type": "number" },
+        "prizeBankAccountId": { "type": "string", "maxLength": 128 },
+        "currentBiddingType": { "type": "string", "enum": ["single", "double"] },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "paymentHistory": { "type": "array" },
+        "notes": { "type": "string", "maxLength": 1000 },
+        "visibility": { "type": "string", "enum": ["family", "personal"] },
+        "ownerMemberId": { "type": "string", "maxLength": 128 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "name", "totalPotAmount", "monthlyInstallment", "totalMonths", "startDate", "prizeTaken", "currentBiddingType", "status", "paymentHistory", "createdAt", "updatedAt"]
+    },
+    "RentLeaseEntry": {
+      "title": "RentLeaseEntry",
+      "description": "Rent paid/received or lease paid/received ledger entry with account balance tracking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "entryType": { "type": "string", "enum": ["rent_paid", "rent_received", "lease_paid", "lease_received"] },
+        "propertyName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "partyName": { "type": "string", "maxLength": 120 },
+        "amount": { "type": "number" },
+        "date": { "type": "string", "maxLength": 20 },
+        "monthKey": { "type": "string", "maxLength": 20 },
+        "description": { "type": "string", "maxLength": 500 },
+        "paymentMethod": { "type": "string", "maxLength": 60 },
+        "bankAccountId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["paid", "received", "pending"] },
+        "enteredBy": { "type": "string", "maxLength": 80 },
+        "visibility": { "type": "string", "enum": ["family", "personal"] },
+        "ownerMemberId": { "type": "string", "maxLength": 128 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "entryType", "propertyName", "amount", "date", "paymentMethod", "bankAccountId", "createdAt", "updatedAt"]
+    },
+    "FamilyWorkspaceMember": {
+      "title": "FamilyWorkspaceMember",
+      "description": "Authorized member of a Family Finance Workspace with strict role and section-action RBAC matrix.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Family Admin", "Family Member", "View Only"] },
+        "active": { "type": "boolean" },
+        "permissions": { "type": "object" },
+        "invitedByUid": { "type": "string", "maxLength": 128 },
+        "inviteId": { "type": "string", "maxLength": 128 },
+        "joinedAt": { "type": "string", "maxLength": 40 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userId", "email", "displayName", "role", "active", "permissions", "joinedAt", "createdAt", "updatedAt"]
+    },
+    "FamilyWorkspaceInvite": {
+      "title": "FamilyWorkspaceInvite",
+      "description": "Pending, accepted, or revoked email invitation for joining a Family Finance Workspace.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "ownerEmail": { "type": "string", "maxLength": 254 },
+        "invitedEmail": { "type": "string", "maxLength": 254 },
+        "invitedEmailLower": { "type": "string", "maxLength": 254 },
+        "invitedName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Family Admin", "Family Member", "View Only"] },
+        "permissions": { "type": "object" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "revoked", "expired"] },
+        "expiresAt": { "type": "string", "maxLength": 40 },
+        "clientCreatedAt": { "type": "string", "maxLength": 40 },
+        "acceptedByUid": { "type": "string", "maxLength": 128 },
+        "acceptedAt": { "type": "string", "maxLength": 40 },
+        "revokedAt": { "type": "string", "maxLength": 40 },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "ownerUid", "ownerName", "invitedEmail", "invitedEmailLower", "role", "permissions", "status", "expiresAt", "createdAt", "updatedAt"]
+    },
+    "UserWorkspaceLink": {
+      "title": "UserWorkspaceLink",
+      "description": "Authenticated user active workspace switcher link.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "activeWorkspaceOwnerUid": { "type": "string", "maxLength": 128 },
+        "workspaceName": { "type": "string", "maxLength": 120 },
+        "role": { "type": "string", "enum": ["Owner", "Family Admin", "Family Member", "View Only"] },
+        "clientUpdatedAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "userId", "activeWorkspaceOwnerUid", "role", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/test/{docId}": {
+      "schema": { "$ref": "#/entities/TestConnection" },
+      "description": "Read-only connection check path."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWorkspace" },
+      "description": "Non-PII per-user workspace root document."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Isolated PII profile belonging exclusively to userId."
+    },
+    "/users/{userId}/finance/{docId}": {
+      "schema": { "$ref": "#/entities/UserFinanceSettings" },
+      "description": "Per-user workspace settings and categories."
+    },
+    "/users/{userId}/bankAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Per-user bank and cash wallet accounts."
+    },
+    "/users/{userId}/bankTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/BankTransfer" },
+      "description": "Per-user transfers between bank and cash accounts."
+    },
+    "/users/{userId}/rentalHouses/{houseId}": {
+      "schema": { "$ref": "#/entities/RentalHouse" },
+      "description": "Per-user rental houses."
+    },
+    "/users/{userId}/rentLeaseEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/RentLeaseEntry" },
+      "description": "Per-user rent paid/received and lease paid/received entries."
+    },
+    "/users/{userId}/workspaceMembers/{memberUid}": {
+      "schema": { "$ref": "#/entities/FamilyWorkspaceMember" },
+      "description": "Family workspace RBAC member permissions and active status."
+    },
+    "/users/{userId}/incomes/{incomeId}": {
+      "schema": { "$ref": "#/entities/IncomeRecord" },
+      "description": "Per-user income records."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Per-user expense records."
+    },
+    "/users/{userId}/businessRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/BusinessRecord" },
+      "description": "Per-user business finance records."
+    },
+    "/users/{userId}/businessProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/BusinessProfile" },
+      "description": "Per-user business entity profiles."
+    },
+    "/users/{userId}/businessParties/{partyId}": {
+      "schema": { "$ref": "#/entities/BusinessParty" },
+      "description": "Per-user business customer and supplier ledgers."
+    },
+    "/users/{userId}/businessInventory/{itemId}": {
+      "schema": { "$ref": "#/entities/BusinessInventoryItem" },
+      "description": "Per-user business inventory stock items."
+    },
+    "/users/{userId}/savingsGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Per-user savings goals."
+    },
+    "/users/{userId}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanRecord" },
+      "description": "Per-user loan records."
+    },
+    "/users/{userId}/moneyGiven/{recordId}": {
+      "schema": { "$ref": "#/entities/MoneyGivenRecord" },
+      "description": "Per-user money given records."
+    },
+    "/users/{userId}/creditCards/{cardId}": {
+      "schema": { "$ref": "#/entities/CreditCardRecord" },
+      "description": "Per-user credit cards (masked last4 only)."
+    },
+    "/users/{userId}/creditCardTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/CreditCardTransaction" },
+      "description": "Per-user credit card swipe transactions."
+    },
+    "/users/{userId}/creditCardPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/CreditCardPayment" },
+      "description": "Per-user credit card bill payments."
+    },
+    "/users/{userId}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/BudgetRule" },
+      "description": "Per-user category budget rules."
+    },
+    "/users/{userId}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/VehicleProfile" },
+      "description": "Per-user vehicle profiles."
+    },
+    "/users/{userId}/vehicleTrips/{tripId}": {
+      "schema": { "$ref": "#/entities/VehicleTripRecord" },
+      "description": "Per-user vehicle trip and daily KM logs."
+    },
+    "/users/{userId}/vehicleFuelLogs/{fuelId}": {
+      "schema": { "$ref": "#/entities/VehicleFuelLog" },
+      "description": "Per-user vehicle fuel and EV charging logs."
+    },
+    "/users/{userId}/vehicleMaintenanceLogs/{maintId}": {
+      "schema": { "$ref": "#/entities/VehicleMaintenanceLog" },
+      "description": "Per-user vehicle maintenance, repairs, and component records."
+    },
+    "/users/{userId}/vehicleServiceSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/VehicleServiceSchedule" },
+      "description": "Per-user vehicle service schedule rules."
+    },
+    "/users/{userId}/vehicleDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/VehicleDocumentRecord" },
+      "description": "Per-user vehicle documents and expiry alerts."
+    },
+    "/users/{userId}/chittis/{chittiId}": {
+      "schema": { "$ref": "#/entities/ChittiRecord" },
+      "description": "Per-user Chitty records and bidding payment history."
+    },
+    "/users/{userId}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/RecurringReminder" },
+      "description": "Per-user recurring reminders."
+    },
+    "/users/{userId}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/UserAttachment" },
+      "description": "Per-user bounded uploaded receipts and attachments."
+    },
+    "/users/{userId}/backups/{backupId}": {
+      "schema": { "$ref": "#/entities/UserCloudBackup" },
+      "description": "Per-user verified cloud backups."
+    },
+    "/users/{userId}/backups/{backupId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/UserCloudBackupChunk" },
+      "description": "Ordered JSON snapshot chunks for large per-user cloud backups."
+    },
+    "/users/{userId}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UserAuditLog" },
+      "description": "Immutable per-user audit trail logs."
+    },
+    "/adminWorkspaces/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminWorkspace" },
+      "description": "Dedicated Workspace Admin root sync metadata (isolated from customer /users)."
+    },
+    "/adminWorkspaces/{adminUid}/config/{docId}": {
+      "schema": { "$ref": "#/entities/AdminCredentials" },
+      "description": "Authorized Admin hashed login credentials and user login activity store."
+    },
+    "/adminWorkspaces/{adminUid}/finance/{docId}": {
+      "schema": { "$ref": "#/entities/UserFinanceSettings" },
+      "description": "Workspace Admin settings, branding, modules, and categories."
+    },
+    "/adminWorkspaces/{adminUid}/bankAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/BankAccount" },
+      "description": "Workspace Admin bank and cash accounts."
+    },
+    "/adminWorkspaces/{adminUid}/bankTransfers/{transferId}": {
+      "schema": { "$ref": "#/entities/BankTransfer" },
+      "description": "Workspace Admin bank transfers."
+    },
+    "/adminWorkspaces/{adminUid}/rentalHouses/{houseId}": {
+      "schema": { "$ref": "#/entities/RentalHouse" },
+      "description": "Workspace Admin rental houses."
+    },
+    "/adminWorkspaces/{adminUid}/incomes/{incomeId}": {
+      "schema": { "$ref": "#/entities/IncomeRecord" },
+      "description": "Workspace Admin income records."
+    },
+    "/adminWorkspaces/{adminUid}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ExpenseRecord" },
+      "description": "Workspace Admin expense records."
+    },
+    "/adminWorkspaces/{adminUid}/businessRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/BusinessRecord" },
+      "description": "Workspace Admin business finance records."
+    },
+    "/adminWorkspaces/{adminUid}/businessProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/BusinessProfile" },
+      "description": "Workspace Admin business profiles."
+    },
+    "/adminWorkspaces/{adminUid}/businessParties/{partyId}": {
+      "schema": { "$ref": "#/entities/BusinessParty" },
+      "description": "Workspace Admin business customer and supplier ledgers."
+    },
+    "/adminWorkspaces/{adminUid}/businessInventory/{itemId}": {
+      "schema": { "$ref": "#/entities/BusinessInventoryItem" },
+      "description": "Workspace Admin business inventory stock."
+    },
+    "/adminWorkspaces/{adminUid}/savingsGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoal" },
+      "description": "Workspace Admin savings goals."
+    },
+    "/adminWorkspaces/{adminUid}/loans/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanRecord" },
+      "description": "Workspace Admin loan records."
+    },
+    "/adminWorkspaces/{adminUid}/moneyGiven/{recordId}": {
+      "schema": { "$ref": "#/entities/MoneyGivenRecord" },
+      "description": "Workspace Admin money given/borrowed records."
+    },
+    "/adminWorkspaces/{adminUid}/creditCards/{cardId}": {
+      "schema": { "$ref": "#/entities/CreditCardRecord" },
+      "description": "Workspace Admin credit cards (masked last4 only)."
+    },
+    "/adminWorkspaces/{adminUid}/creditCardTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/CreditCardTransaction" },
+      "description": "Workspace Admin credit card swipe transactions."
+    },
+    "/adminWorkspaces/{adminUid}/creditCardPayments/{paymentId}": {
+      "schema": { "$ref": "#/entities/CreditCardPayment" },
+      "description": "Workspace Admin credit card bill payments."
+    },
+    "/adminWorkspaces/{adminUid}/budgets/{budgetId}": {
+      "schema": { "$ref": "#/entities/BudgetRule" },
+      "description": "Workspace Admin category budget rules."
+    },
+    "/adminWorkspaces/{adminUid}/vehicles/{vehicleId}": {
+      "schema": { "$ref": "#/entities/VehicleProfile" },
+      "description": "Workspace Admin vehicle profiles."
+    },
+    "/adminWorkspaces/{adminUid}/vehicleTrips/{tripId}": {
+      "schema": { "$ref": "#/entities/VehicleTripRecord" },
+      "description": "Workspace Admin vehicle trip and daily KM logs."
+    },
+    "/adminWorkspaces/{adminUid}/vehicleFuelLogs/{fuelId}": {
+      "schema": { "$ref": "#/entities/VehicleFuelLog" },
+      "description": "Workspace Admin vehicle fuel and EV charging logs."
+    },
+    "/adminWorkspaces/{adminUid}/vehicleMaintenanceLogs/{maintId}": {
+      "schema": { "$ref": "#/entities/VehicleMaintenanceLog" },
+      "description": "Workspace Admin vehicle maintenance, repairs, and component records."
+    },
+    "/adminWorkspaces/{adminUid}/vehicleServiceSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/VehicleServiceSchedule" },
+      "description": "Workspace Admin vehicle service schedule rules."
+    },
+    "/adminWorkspaces/{adminUid}/vehicleDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/VehicleDocumentRecord" },
+      "description": "Workspace Admin vehicle documents and expiry alerts."
+    },
+    "/adminWorkspaces/{adminUid}/chittis/{chittiId}": {
+      "schema": { "$ref": "#/entities/ChittiRecord" },
+      "description": "Workspace Admin Chitty records and bidding payment history."
+    },
+    "/adminWorkspaces/{adminUid}/reminders/{reminderId}": {
+      "schema": { "$ref": "#/entities/RecurringReminder" },
+      "description": "Workspace Admin recurring reminders."
+    },
+    "/adminWorkspaces/{adminUid}/attachments/{attachmentId}": {
+      "schema": { "$ref": "#/entities/AdminAttachment" },
+      "description": "Workspace Admin bounded receipts and branding uploads."
+    },
+    "/adminWorkspaces/{adminUid}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/UserAuditLog" },
+      "description": "Immutable Workspace Admin audit logs."
+    },
+    "/adminWorkspaces/{adminUid}/activityArchive/{monthKey}": {
+      "schema": { "$ref": "#/entities/AdminUserActivityArchive" },
+      "description": "Monthly archived session shards for permanent Workspace Admin activity history."
+    },
+    "/adminWorkspaces/{adminUid}/rentLeaseEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/RentLeaseEntry" },
+      "description": "Workspace Admin rent and lease ledger entries."
+    },
+    "/userActivitySessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/UserActivitySession" },
+      "description": "Isolated session tracking records readable strictly by Workspace Admin or the session owner."
+    },
+    "/familyInvites/{inviteId}": {
+      "schema": { "$ref": "#/entities/FamilyWorkspaceInvite" },
+      "description": "Family Workspace email invitations with role/permissions snapshot and expiry."
+    },
+    "/userWorkspaceLinks/{uid}": {
+      "schema": { "$ref": "#/entities/UserWorkspaceLink" },
+      "description": "Active workspace selection pointer strictly owned by uid."
+    }
+  }
+}

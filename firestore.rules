@@ -1,0 +1,2761 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED PRIMITIVES ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null &&
+        request.auth.uid != null &&
+        request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAuthorizedAdminEmail() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email is string &&
+        request.auth.token.email.lower() in ['startupsupport3@gmail.com'];
+    }
+
+    function isAuthorizedAdmin(adminUid) {
+      return isValidId(adminUid) &&
+        isOwner(adminUid) &&
+        isAuthorizedAdminEmail();
+    }
+
+    function parentAdminExists(adminUid) {
+      return exists(/databases/$(database)/documents/adminWorkspaces/$(adminUid)) ||
+        existsAfter(/databases/$(database)/documents/adminWorkspaces/$(adminUid));
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidOptionalString(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, key) {
+      return !(key in data) || (data[key] is number);
+    }
+
+    function isValidOptionalBool(data, key) {
+      return !(key in data) || (data[key] is bool);
+    }
+
+    function isValidOptionalStringList(data, key, maxSize) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxSize &&
+        (data[key].size() == 0 || data[key][0] is string)
+      );
+    }
+
+    function isValidOptionalMapList(data, key, maxSize) {
+      return !(key in data) || (
+        data[key] is list &&
+        data[key].size() <= maxSize &&
+        (data[key].size() == 0 || data[key][0] is map)
+      );
+    }
+
+    function isValidOptionalMap(data, key) {
+      return !(key in data) || (data[key] is map);
+    }
+
+    function hasImmutableUserAndCreated(userId) {
+      return incoming().userId == userId &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+    }
+
+    function hasCreateTimestamps(userId) {
+      return incoming().userId == userId &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) ||
+        existsAfter(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // Family Workspace RBAC Helpers (single-lookup parameter passing for CEL simplicity)
+    function memberHasPerm(p, section, action) {
+      return (section in p) && p[section] is map && p[section][action] == true;
+    }
+
+    function memberHasAction(m, section, action) {
+      return m.active == true && (
+        m.role == 'Owner' ||
+        (m.permissions is map && memberHasPerm(m.permissions, section, action))
+      );
+    }
+
+    function isActiveWorkspaceMember(userId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(userId)/workspaceMembers/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(userId)/workspaceMembers/$(request.auth.uid)).data.active == true;
+    }
+
+    function canMemberSectionAction(userId, section, action) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(userId)/workspaceMembers/$(request.auth.uid)) &&
+        memberHasAction(
+          get(/databases/$(database)/documents/users/$(userId)/workspaceMembers/$(request.auth.uid)).data,
+          section,
+          action
+        );
+    }
+
+    function canMemberPermissionsWriteAny(p) {
+      return memberHasPerm(p, 'expenses', 'add') || memberHasPerm(p, 'expenses', 'edit') ||
+        memberHasPerm(p, 'income', 'add') || memberHasPerm(p, 'income', 'edit') ||
+        memberHasPerm(p, 'business', 'add') || memberHasPerm(p, 'business', 'edit') ||
+        memberHasPerm(p, 'vehicles', 'add') || memberHasPerm(p, 'vehicles', 'edit') ||
+        memberHasPerm(p, 'chitti', 'add') || memberHasPerm(p, 'chitti', 'edit') ||
+        memberHasPerm(p, 'bankAccounts', 'add') || memberHasPerm(p, 'bankAccounts', 'edit') ||
+        memberHasPerm(p, 'cashManagement', 'add') || memberHasPerm(p, 'cashManagement', 'edit') ||
+        memberHasPerm(p, 'loans', 'add') || memberHasPerm(p, 'loans', 'edit') ||
+        memberHasPerm(p, 'moneyGiven', 'add') || memberHasPerm(p, 'moneyGiven', 'edit') ||
+        memberHasPerm(p, 'savings', 'add') || memberHasPerm(p, 'savings', 'edit') ||
+        memberHasPerm(p, 'rentalHouses', 'add') || memberHasPerm(p, 'rentalHouses', 'edit') ||
+        memberHasPerm(p, 'calendar', 'add') || memberHasPerm(p, 'calendar', 'edit');
+    }
+
+    function memberCanWriteAny(m) {
+      return m.active == true && (
+        m.role == 'Owner' ||
+        (m.permissions is map && canMemberPermissionsWriteAny(m.permissions))
+      );
+    }
+
+    function canMemberAnyWriteSection(userId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(userId)/workspaceMembers/$(request.auth.uid)) &&
+        memberCanWriteAny(
+          get(/databases/$(database)/documents/users/$(userId)/workspaceMembers/$(request.auth.uid)).data
+        );
+    }
+
+    function canMemberReadBankAccounts(userId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(userId)/workspaceMembers/$(request.auth.uid)) &&
+        canMemberReadBankMember(
+          get(/databases/$(database)/documents/users/$(userId)/workspaceMembers/$(request.auth.uid)).data
+        );
+    }
+
+    function canMemberReadBankMember(m) {
+      return memberHasAction(m, 'bankAccounts', 'view') ||
+        memberHasAction(m, 'cashManagement', 'view') ||
+        memberCanWriteAny(m);
+    }
+
+    function isValidInviteAcceptanceData(userId, invData, invAfterData) {
+      return invData.status == 'pending' &&
+        invData.ownerUid == userId &&
+        invData.invitedEmailLower == request.auth.token.email.lower() &&
+        incoming().role == invData.role &&
+        incoming().permissions == invData.permissions &&
+        incoming().active == true &&
+        invAfterData.status == 'accepted' &&
+        invAfterData.acceptedByUid == request.auth.uid;
+    }
+
+    // --- ENTITY VALIDATION BLUEPRINTS ---
+
+    function isValidUserWorkspace(data, userId) {
+      return data.keys().hasAll(['userId', 'role', 'syncRevision', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'role', 'syncRevision', 'lastAutoBackupDateIST', 'createdAt', 'updatedAt']) &&
+        data.userId is string && isValidId(data.userId) && data.userId == userId &&
+        data.role == 'user' &&
+        data.syncRevision is number && data.syncRevision >= 1 &&
+        isValidOptionalString(data, 'lastAutoBackupDateIST', 20) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'email', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'email', 'displayName', 'createdAt', 'updatedAt']) &&
+        data.userId is string && isValidId(data.userId) && data.userId == userId &&
+        data.email is string && data.email.size() <= 254 &&
+        isValidOptionalString(data, 'displayName', 120) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSettings(data, userId) {
+      return data.keys().hasAll([
+          'userId', 'appTitle', 'modules', 'dashboardCards',
+          'categories', 'currency', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'appTitle', 'branding', 'modules', 'dashboardCards',
+          'moduleOrder', 'businessCategories', 'businessNames',
+          'deletedCategoryIds', 'workspaceMode', 'themeAccent', 'language',
+          'familyMembers', 'activeMemberName', 'categories',
+          'autoLockMinutes', 'currency', 'onboarding', 'aiCoachFeedback',
+          'vehicleSettings', 'appliedMutationIds', 'syncConflicts', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && isValidId(data.userId) && data.userId == userId &&
+        data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 80 &&
+        data.modules is map &&
+        data.dashboardCards is map &&
+        data.categories is list && data.categories.size() <= 100 &&
+        (data.categories.size() == 0 || data.categories[0] is map) &&
+        data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 10 &&
+        isValidOptionalMap(data, 'branding') &&
+        isValidOptionalStringList(data, 'moduleOrder', 20) &&
+        isValidOptionalStringList(data, 'businessCategories', 100) &&
+        isValidOptionalStringList(data, 'businessNames', 50) &&
+        isValidOptionalStringList(data, 'deletedCategoryIds', 200) &&
+        (!('workspaceMode' in data) || data.workspaceMode in ['personal', 'family']) &&
+        (!('themeAccent' in data) || data.themeAccent in ['emerald', 'teal', 'gold', 'sapphire']) &&
+        (!('language' in data) || data.language in ['en', 'kn', 'ta', 'te', 'ml', 'hi']) &&
+        isValidOptionalMapList(data, 'familyMembers', 30) &&
+        isValidOptionalString(data, 'activeMemberName', 80) &&
+        isValidOptionalNumber(data, 'autoLockMinutes') &&
+        isValidOptionalMap(data, 'onboarding') &&
+        isValidOptionalMapList(data, 'aiCoachFeedback', 100) &&
+        isValidOptionalMap(data, 'vehicleSettings') &&
+        isValidOptionalStringList(data, 'appliedMutationIds', 500) &&
+        isValidOptionalMapList(data, 'syncConflicts', 50) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBankAccount(data, userId, accountId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'currentBalance', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'accountType', 'accountSubtype',
+          'nickname', 'accountHolder', 'accountStatus', 'accountNumberMask',
+          'openingBalance', 'openingBalanceDate', 'currentBalance', 'allowOverdraft',
+          'lastReconciledAt', 'lastReconciledBalance', 'reconciliationHistory',
+          'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == accountId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('accountType' in data) || data.accountType in ['bank', 'cash']) &&
+        (!('accountSubtype' in data) || data.accountSubtype in ['Savings', 'Current', 'Joint', 'Cash', 'UPI']) &&
+        isValidOptionalString(data, 'nickname', 80) &&
+        isValidOptionalString(data, 'accountHolder', 120) &&
+        (!('accountStatus' in data) || data.accountStatus in ['Active', 'Inactive']) &&
+        isValidOptionalString(data, 'accountNumberMask', 40) &&
+        isValidOptionalNumber(data, 'openingBalance') &&
+        isValidOptionalString(data, 'openingBalanceDate', 30) &&
+        data.currentBalance is number &&
+        isValidOptionalBool(data, 'allowOverdraft') &&
+        isValidOptionalString(data, 'lastReconciledAt', 40) &&
+        isValidOptionalNumber(data, 'lastReconciledBalance') &&
+        isValidOptionalMapList(data, 'reconciliationHistory', 100) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBankTransfer(data, userId, transferId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'date', 'fromAccountId', 'toAccountId',
+          'amount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'date', 'fromAccountId', 'toAccountId',
+          'amount', 'paymentMethod', 'notes', 'enteredBy',
+          'visibility', 'ownerMemberId',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == transferId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.fromAccountId is string && data.fromAccountId.size() <= 128 &&
+        data.toAccountId is string && data.toAccountId.size() <= 128 &&
+        data.fromAccountId != data.toAccountId &&
+        data.amount is number && data.amount > 0 &&
+        isValidOptionalString(data, 'paymentMethod', 60) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'enteredBy', 80) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRentalHouse(data, userId, houseId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'monthlyRent', 'rentStatus', 'bescomStatus',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'address', 'tenantName', 'tenantContact',
+          'monthlyRent', 'rentDueDate', 'rentStatus', 'rentPaymentDate',
+          'bescomAccountNumber', 'bescomAmount', 'bescomDueDate', 'bescomStatus',
+          'bescomPaymentDate', 'otherCharges', 'otherChargesNotes',
+          'monthlyRecords', 'notes', 'photos', 'paymentHistory',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == houseId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidOptionalString(data, 'address', 300) &&
+        isValidOptionalString(data, 'tenantName', 120) &&
+        isValidOptionalString(data, 'tenantContact', 40) &&
+        data.monthlyRent is number && data.monthlyRent >= 0 &&
+        isValidOptionalNumber(data, 'rentDueDate') &&
+        data.rentStatus in ['paid', 'received', 'pending', 'overdue', 'partial'] &&
+        isValidOptionalString(data, 'rentPaymentDate', 40) &&
+        isValidOptionalString(data, 'bescomAccountNumber', 60) &&
+        isValidOptionalNumber(data, 'bescomAmount') &&
+        isValidOptionalString(data, 'bescomDueDate', 40) &&
+        data.bescomStatus in ['paid', 'unpaid'] &&
+        isValidOptionalString(data, 'bescomPaymentDate', 40) &&
+        isValidOptionalNumber(data, 'otherCharges') &&
+        isValidOptionalString(data, 'otherChargesNotes', 500) &&
+        isValidOptionalMap(data, 'monthlyRecords') &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalMapList(data, 'photos', 30) &&
+        isValidOptionalMapList(data, 'paymentHistory', 300) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIncome(data, userId, incomeId) {
+      return data.keys().hasAll(['id', 'userId', 'date', 'amount', 'source', 'category', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'date', 'amount', 'source', 'category',
+          'bankAccountId', 'paymentMethod', 'description',
+          'receivedBy', 'isRecurring', 'incomeStatus', 'notes',
+          'receiptUrl', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == incomeId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.amount is number && data.amount >= 0 &&
+        data.source is string && data.source.size() <= 120 &&
+        data.category is string && data.category.size() <= 120 &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalString(data, 'paymentMethod', 60) &&
+        isValidOptionalString(data, 'description', 500) &&
+        isValidOptionalString(data, 'receivedBy', 80) &&
+        isValidOptionalBool(data, 'isRecurring') &&
+        (!('incomeStatus' in data) || data.incomeStatus in ['received', 'expected']) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'receiptUrl', 500) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, userId, expenseId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'date', 'categoryId', 'categoryName',
+          'amount', 'paymentStatus', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'date', 'categoryId', 'categoryName', 'subcategory', 'amount',
+          'bankAccountId', 'paymentMethod', 'expenseScope', 'payee',
+          'description', 'enteredBy', 'paymentStatus', 'dueDate', 'isRecurring', 'isFixed',
+          'receiptUrl', 'notes', 'visibility', 'ownerMemberId',
+          'vehicleId', 'vehicleSourceType', 'vehicleSourceId',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == expenseId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.date is string && data.date.size() <= 20 &&
+        data.categoryId is string && data.categoryId.size() <= 128 &&
+        data.categoryName is string && data.categoryName.size() <= 120 &&
+        isValidOptionalString(data, 'subcategory', 120) &&
+        data.amount is number && data.amount >= 0 &&
+        data.paymentStatus in ['paid', 'received', 'pending', 'overdue', 'partial'] &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalString(data, 'paymentMethod', 60) &&
+        (!('expenseScope' in data) || data.expenseScope in ['daily', 'monthly']) &&
+        isValidOptionalString(data, 'payee', 120) &&
+        isValidOptionalString(data, 'description', 500) &&
+        isValidOptionalString(data, 'enteredBy', 80) &&
+        isValidOptionalString(data, 'dueDate', 20) &&
+        isValidOptionalBool(data, 'isRecurring') &&
+        isValidOptionalBool(data, 'isFixed') &&
+        isValidOptionalString(data, 'receiptUrl', 500) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'vehicleId', 128) &&
+        (!('vehicleSourceType' in data) || data.vehicleSourceType in ['fuel', 'maintenance', 'document']) &&
+        isValidOptionalString(data, 'vehicleSourceId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessRecord(data, userId, recordId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'date', 'sourceName', 'grossSales',
+          'netSettlement', 'actualBankReceived', 'pendingPayout',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'date', 'businessId', 'businessName', 'entryType', 'transferDirection',
+          'sourceName', 'category', 'partyId', 'partyName', 'quantity', 'unitPrice',
+          'grossSales', 'otherIncome', 'platformCommission',
+          'advertisingExpenses', 'groceryDeductions', 'otherExpenses',
+          'customFields', 'netSettlement', 'actualBankReceived', 'pendingPayout',
+          'paymentStatus', 'paymentMethod', 'settlementDate', 'bankAccountId',
+          'notes', 'receiptUrl', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == recordId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.date is string && data.date.size() <= 20 &&
+        isValidOptionalString(data, 'businessId', 128) &&
+        isValidOptionalString(data, 'businessName', 120) &&
+        (!('entryType' in data) || data.entryType in ['settlement', 'income', 'expense']) &&
+        (!('transferDirection' in data) || data.transferDirection in ['none', 'owner_contribution', 'owner_withdrawal']) &&
+        data.sourceName is string && data.sourceName.size() <= 120 &&
+        isValidOptionalString(data, 'category', 120) &&
+        isValidOptionalString(data, 'partyId', 128) &&
+        isValidOptionalString(data, 'partyName', 120) &&
+        isValidOptionalNumber(data, 'quantity') &&
+        isValidOptionalNumber(data, 'unitPrice') &&
+        data.grossSales is number &&
+        isValidOptionalNumber(data, 'otherIncome') &&
+        isValidOptionalNumber(data, 'platformCommission') &&
+        isValidOptionalNumber(data, 'advertisingExpenses') &&
+        isValidOptionalNumber(data, 'groceryDeductions') &&
+        isValidOptionalNumber(data, 'otherExpenses') &&
+        isValidOptionalMapList(data, 'customFields', 50) &&
+        data.netSettlement is number &&
+        data.actualBankReceived is number &&
+        data.pendingPayout is number &&
+        (!('paymentStatus' in data) || data.paymentStatus in ['paid', 'pending']) &&
+        isValidOptionalString(data, 'paymentMethod', 60) &&
+        isValidOptionalString(data, 'settlementDate', 20) &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'receiptUrl', 500) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavingsGoal(data, userId, goalId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'targetAmount', 'currentAmount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'investmentType', 'goalCategory', 'linkedLoanId',
+          'goldGrams', 'targetAmount', 'currentAmount',
+          'startDate', 'targetDate', 'notes', 'bankAccountId',
+          'depositHistory', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == goalId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidOptionalString(data, 'investmentType', 80) &&
+        (!('goalCategory' in data) || data.goalCategory in ['savings', 'debt_repayment']) &&
+        isValidOptionalString(data, 'linkedLoanId', 128) &&
+        isValidOptionalNumber(data, 'goldGrams') &&
+        data.targetAmount is number && data.targetAmount >= 0 &&
+        data.currentAmount is number && data.currentAmount >= 0 &&
+        isValidOptionalString(data, 'startDate', 20) &&
+        isValidOptionalString(data, 'targetDate', 20) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalMapList(data, 'depositHistory', 300) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLoan(data, userId, loanId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'lender', 'originalAmount', 'emiAmount',
+          'amountPaid', 'remainingBalance', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'lender', 'originalAmount', 'interestRate',
+          'emiAmount', 'paymentDueDate', 'startDate', 'amountPaid',
+          'remainingBalance', 'notes', 'bankAccountId', 'paymentHistory',
+          'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == loanId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.lender is string && data.lender.size() <= 120 &&
+        data.originalAmount is number && data.originalAmount >= 0 &&
+        isValidOptionalNumber(data, 'interestRate') &&
+        data.emiAmount is number && data.emiAmount >= 0 &&
+        isValidOptionalNumber(data, 'paymentDueDate') &&
+        isValidOptionalString(data, 'startDate', 20) &&
+        data.amountPaid is number && data.amountPaid >= 0 &&
+        data.remainingBalance is number && data.remainingBalance >= 0 &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalMapList(data, 'paymentHistory', 300) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidChitti(data, userId, chittiId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'totalPotAmount', 'monthlyInstallment',
+          'totalMonths', 'startDate', 'prizeTaken', 'currentBiddingType',
+          'status', 'paymentHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'setupType', 'totalPotAmount', 'monthlyInstallment',
+          'totalMonths', 'startDate', 'prizeTaken', 'prizeReceivedDate',
+          'actualCashReceived', 'prizeBankAccountId', 'currentBiddingType',
+          'status', 'paymentHistory', 'notes', 'visibility', 'ownerMemberId',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == chittiId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        (!('setupType' in data) || data.setupType in ['new', 'running']) &&
+        data.totalPotAmount is number && data.totalPotAmount >= 0 &&
+        data.monthlyInstallment is number && data.monthlyInstallment >= 0 &&
+        data.totalMonths is number && data.totalMonths >= 0 && data.totalMonths <= 600 &&
+        data.startDate is string && data.startDate.size() <= 20 &&
+        data.prizeTaken is bool &&
+        isValidOptionalString(data, 'prizeReceivedDate', 20) &&
+        isValidOptionalNumber(data, 'actualCashReceived') &&
+        isValidOptionalString(data, 'prizeBankAccountId', 128) &&
+        data.currentBiddingType in ['single', 'double'] &&
+        data.status in ['active', 'completed'] &&
+        isValidOptionalMapList(data, 'paymentHistory', 600) &&
+        data.paymentHistory is list &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidMoneyGiven(data, userId, recordId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'personName', 'amountGiven', 'amountReturned',
+          'remainingAmount', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'direction', 'personName', 'contact', 'amountGiven', 'dateGiven',
+          'expectedReturnDate', 'amountReturned', 'remainingAmount', 'status',
+          'linkedAccountId', 'affectAccountOnCreate', 'splitDetails',
+          'notes', 'returnHistory', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == recordId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        (!('direction' in data) || data.direction in ['given', 'borrowed']) &&
+        data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 120 &&
+        isValidOptionalString(data, 'contact', 60) &&
+        data.amountGiven is number && data.amountGiven >= 0 &&
+        isValidOptionalString(data, 'dateGiven', 20) &&
+        isValidOptionalString(data, 'expectedReturnDate', 20) &&
+        data.amountReturned is number && data.amountReturned >= 0 &&
+        data.remainingAmount is number && data.remainingAmount >= 0 &&
+        data.status in ['pending', 'partial', 'returned'] &&
+        isValidOptionalString(data, 'linkedAccountId', 128) &&
+        isValidOptionalBool(data, 'affectAccountOnCreate') &&
+        isValidOptionalMap(data, 'splitDetails') &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalMapList(data, 'returnHistory', 200) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidReminder(data, userId, reminderId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'title', 'amount', 'dueDate', 'frequency',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'title', 'amount', 'dueDate', 'frequency',
+          'reminderDaysBefore', 'reminderTime', 'reminderMessage', 'status', 'paused',
+          'category', 'relatedType', 'relatedId', 'visibility', 'ownerMemberId', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == reminderId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.amount is number && data.amount >= 0 &&
+        data.dueDate is string && data.dueDate.size() <= 20 &&
+        data.frequency in ['this_month', 'monthly', 'quarterly', 'annual', 'one-time'] &&
+        isValidOptionalNumber(data, 'reminderDaysBefore') &&
+        isValidOptionalString(data, 'reminderTime', 10) &&
+        isValidOptionalString(data, 'reminderMessage', 300) &&
+        data.status in ['paid', 'received', 'pending', 'overdue', 'partial'] &&
+        isValidOptionalBool(data, 'paused') &&
+        isValidOptionalString(data, 'category', 80) &&
+        (!('relatedType' in data) || data.relatedType in ['house_rent', 'house_bescom', 'household_expense', 'money_given', 'custom']) &&
+        isValidOptionalString(data, 'relatedId', 128) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAttachment(data, userId, attachmentId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'filename', 'mimeType', 'dataUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'documentType', 'filename', 'mimeType', 'dataUrl',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == attachmentId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        isValidOptionalString(data, 'documentType', 60) &&
+        data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 160 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 80 &&
+        data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 550000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCloudBackup(data, userId, backupId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'fileName', 'createdAtIST', 'sizeBytes',
+          'checksumSha256', 'encrypted', 'verified', 'source', 'destination',
+          'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'fileName', 'createdAtIST', 'sizeBytes',
+          'checksumSha256', 'encrypted', 'verified', 'source', 'destination',
+          'status', 'error', 'recordCounts', 'snapshot', 'snapshotChunked',
+          'chunkCount', 'chunkFormat', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == backupId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 180 &&
+        data.createdAtIST is string && data.createdAtIST.size() <= 40 &&
+        data.sizeBytes is number && data.sizeBytes >= 0 &&
+        data.checksumSha256 is string && data.checksumSha256.size() <= 128 &&
+        data.encrypted is bool &&
+        data.verified is bool &&
+        data.source in ['auto', 'manual', 'pre_restore'] &&
+        data.destination in ['firebase_cloud', 'google_drive'] &&
+        data.status in ['success', 'failed'] &&
+        isValidOptionalString(data, 'error', 500) &&
+        isValidOptionalMap(data, 'recordCounts') &&
+        isValidOptionalMap(data, 'snapshot') &&
+        (!('snapshotChunked' in data) || data.snapshotChunked is bool) &&
+        (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 500)) &&
+        isValidOptionalString(data, 'chunkFormat', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCloudBackupChunk(data, userId, backupId, chunkId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'backupId', 'chunkIndex', 'totalChunks',
+          'chunkSha256', 'payload', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'backupId', 'chunkIndex', 'totalChunks',
+          'chunkSha256', 'payload', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == chunkId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.backupId == backupId && isValidId(data.backupId) &&
+        data.chunkIndex is number && data.chunkIndex >= 0 && data.chunkIndex < data.totalChunks &&
+        data.totalChunks is number && data.totalChunks >= 1 && data.totalChunks <= 500 &&
+        data.chunkSha256 is string && data.chunkSha256.size() == 64 &&
+        data.payload is string && data.payload.size() >= 1 && data.payload.size() <= 450000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data, userId, logId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'timestamp', 'action', 'entity', 'details', 'user', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'timestamp', 'action', 'entity', 'details', 'user', 'createdAt'
+        ]) &&
+        data.id == logId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.timestamp is string && data.timestamp.size() <= 40 &&
+        data.action in ['create', 'update', 'delete', 'settings', 'auth', 'backup'] &&
+        data.entity is string && data.entity.size() <= 100 &&
+        data.details is string && data.details.size() <= 500 &&
+        data.user is string && data.user.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdminWorkspace(data, adminUid) {
+      return data.keys().hasAll([
+          'userId', 'role', 'syncRevision', 'schemaVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'role', 'syncRevision', 'lastSyncedAt', 'schemaVersion', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && isValidId(data.userId) && data.userId == adminUid &&
+        data.role == 'workspace_admin' &&
+        data.syncRevision is number && data.syncRevision >= 1 &&
+        isValidOptionalString(data, 'lastSyncedAt', 40) &&
+        data.schemaVersion is number && data.schemaVersion >= 1 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminCredentials(data, adminUid) {
+      return data.keys().hasAll([
+          'userId', 'salt', 'passwordHash', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'salt', 'passwordHash', 'securityQuestion', 'securityAnswerHash', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && isValidId(data.userId) && data.userId == adminUid &&
+        data.salt is string && data.salt.size() >= 1 && data.salt.size() <= 128 &&
+        data.passwordHash is string && data.passwordHash.size() >= 1 && data.passwordHash.size() <= 256 &&
+        isValidOptionalString(data, 'securityQuestion', 200) &&
+        isValidOptionalString(data, 'securityAnswerHash', 320) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminUserActivity(data, adminUid) {
+      return data.keys().hasAll([
+          'userId', 'storeJson', 'userCount', 'sessionCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'storeJson', 'userCount', 'sessionCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && isValidId(data.userId) && data.userId == adminUid &&
+        data.storeJson is string && data.storeJson.size() >= 2 && data.storeJson.size() <= 750000 &&
+        data.userCount is number && data.userCount >= 0 &&
+        data.sessionCount is number && data.sessionCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminActivityArchive(data, adminUid, monthKey) {
+      return data.keys().hasAll([
+          'id', 'userId', 'monthKey', 'storeJson', 'sessionCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'monthKey', 'storeJson', 'sessionCount', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == monthKey && isValidId(data.id) &&
+        data.userId is string && isValidId(data.userId) && data.userId == adminUid &&
+        data.monthKey is string && data.monthKey.size() <= 20 &&
+        data.storeJson is string && data.storeJson.size() >= 2 && data.storeJson.size() <= 750000 &&
+        data.sessionCount is number && data.sessionCount >= 0 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserActivitySession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'sessionId', 'userId', 'userName', 'loginMethod', 'loginAt', 'loginDateIST',
+          'lastHeartbeatAt', 'activeSeconds', 'durationSource', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'sessionId', 'userId', 'userName', 'email', 'loginMethod', 'loginAt', 'loginDateIST',
+          'logoutAt', 'lastHeartbeatAt', 'activeSeconds', 'durationSource', 'status',
+          'closeReason', 'deviceId', 'deviceLabel', 'browserName', 'osName', 'deviceType',
+          'activeIntervals', 'createdAt', 'updatedAt'
+        ]) &&
+        data.sessionId == sessionId && isValidId(data.sessionId) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 120 &&
+        isValidOptionalString(data, 'email', 254) &&
+        data.loginMethod in ['Google', 'Email', 'Admin'] &&
+        data.loginAt is string && data.loginAt.size() <= 40 &&
+        data.loginDateIST is string && data.loginDateIST.size() <= 20 &&
+        isValidOptionalString(data, 'logoutAt', 40) &&
+        data.lastHeartbeatAt is string && data.lastHeartbeatAt.size() <= 40 &&
+        data.activeSeconds is number && data.activeSeconds >= 0 &&
+        data.durationSource in ['measured', 'estimated'] &&
+        data.status in ['active', 'ended', 'timed_out'] &&
+        (!('closeReason' in data) || data.closeReason in ['logout', 'browser_close', 'timeout']) &&
+        isValidOptionalString(data, 'deviceId', 128) &&
+        isValidOptionalString(data, 'deviceLabel', 120) &&
+        isValidOptionalString(data, 'browserName', 60) &&
+        isValidOptionalString(data, 'osName', 60) &&
+        (!('deviceType' in data) || data.deviceType in ['Desktop', 'Mobile', 'Tablet', 'Unknown']) &&
+        isValidOptionalMapList(data, 'activeIntervals', 200) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdminAttachment(data, adminUid, attachmentId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'relativePath', 'filename', 'mimeType', 'dataUrl', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'relativePath', 'documentType', 'filename', 'mimeType', 'dataUrl',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == attachmentId && isValidId(data.id) &&
+        data.userId == adminUid && isValidId(data.userId) &&
+        data.relativePath is string && data.relativePath.size() >= 1 && data.relativePath.size() <= 240 &&
+        isValidOptionalString(data, 'documentType', 60) &&
+        data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 160 &&
+        data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 80 &&
+        data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 550000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessProfile(data, userId, profileId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'industryType', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'industryType', 'usesOnlineDeliveryPlatforms',
+          'defaultBankAccountId', 'customCategories', 'notes', 'active',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == profileId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.industryType is string && data.industryType.size() <= 60 &&
+        isValidOptionalBool(data, 'usesOnlineDeliveryPlatforms') &&
+        isValidOptionalString(data, 'defaultBankAccountId', 128) &&
+        isValidOptionalStringList(data, 'customCategories', 60) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalBool(data, 'active') &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessParty(data, userId, partyId) {
+      return data.keys().hasAll(['id', 'userId', 'partyType', 'name', 'balanceAmount', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'businessId', 'businessName', 'partyType', 'name', 'phone',
+          'openingBalance', 'balanceAmount', 'advanceBalance', 'dueDate', 'notes',
+          'history', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == partyId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        isValidOptionalString(data, 'businessId', 128) &&
+        isValidOptionalString(data, 'businessName', 120) &&
+        data.partyType in ['customer', 'supplier'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        isValidOptionalString(data, 'phone', 40) &&
+        isValidOptionalNumber(data, 'openingBalance') &&
+        data.balanceAmount is number &&
+        isValidOptionalNumber(data, 'advanceBalance') &&
+        isValidOptionalString(data, 'dueDate', 20) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalMapList(data, 'history', 200) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessInventory(data, userId, itemId) {
+      return data.keys().hasAll(['id', 'userId', 'itemName', 'quantityOnHand', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'businessId', 'businessName', 'itemName', 'unit',
+          'quantityOnHand', 'reorderLevel', 'unitCost', 'sellingPrice', 'notes',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == itemId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        isValidOptionalString(data, 'businessId', 128) &&
+        isValidOptionalString(data, 'businessName', 120) &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120 &&
+        isValidOptionalString(data, 'unit', 30) &&
+        data.quantityOnHand is number &&
+        isValidOptionalNumber(data, 'reorderLevel') &&
+        isValidOptionalNumber(data, 'unitCost') &&
+        isValidOptionalNumber(data, 'sellingPrice') &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCreditCard(data, userId, cardId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'cardName', 'issuerBank', 'last4',
+          'creditLimit', 'currentOutstanding', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'cardName', 'issuerBank', 'last4', 'creditLimit',
+          'currentOutstanding', 'billingCycleDay', 'paymentDueDay', 'rewardPoints',
+          'defaultBankAccountId', 'status', 'notes', 'visibility', 'ownerMemberId',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == cardId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.cardName is string && data.cardName.size() >= 1 && data.cardName.size() <= 120 &&
+        data.issuerBank is string && data.issuerBank.size() <= 120 &&
+        data.last4 is string && data.last4.matches('^[0-9]{4}$') &&
+        data.creditLimit is number && data.creditLimit >= 0 &&
+        data.currentOutstanding is number && data.currentOutstanding >= 0 &&
+        isValidOptionalNumber(data, 'billingCycleDay') &&
+        isValidOptionalNumber(data, 'paymentDueDay') &&
+        isValidOptionalNumber(data, 'rewardPoints') &&
+        isValidOptionalString(data, 'defaultBankAccountId', 128) &&
+        data.status in ['active', 'inactive'] &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCreditCardTx(data, userId, txId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'cardId', 'date', 'amount', 'categoryName', 'merchant',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'cardId', 'date', 'amount', 'categoryId', 'categoryName',
+          'merchant', 'description', 'isEmi', 'emiMonths', 'notes',
+          'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == txId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.cardId is string && data.cardId.size() <= 128 &&
+        data.date is string && data.date.size() <= 20 &&
+        data.amount is number && data.amount > 0 &&
+        isValidOptionalString(data, 'categoryId', 128) &&
+        data.categoryName is string && data.categoryName.size() <= 120 &&
+        data.merchant is string && data.merchant.size() <= 120 &&
+        isValidOptionalString(data, 'description', 500) &&
+        isValidOptionalBool(data, 'isEmi') &&
+        isValidOptionalNumber(data, 'emiMonths') &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCreditCardPayment(data, userId, paymentId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'cardId', 'date', 'amount', 'bankAccountId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'cardId', 'date', 'amount', 'bankAccountId',
+          'paymentMethod', 'notes', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == paymentId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.cardId is string && data.cardId.size() <= 128 &&
+        data.date is string && data.date.size() <= 20 &&
+        data.amount is number && data.amount > 0 &&
+        data.bankAccountId is string && data.bankAccountId.size() <= 128 &&
+        isValidOptionalString(data, 'paymentMethod', 60) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBudget(data, userId, budgetId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'monthKey', 'categoryId', 'categoryName', 'limitAmount',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'monthKey', 'categoryId', 'categoryName', 'limitAmount',
+          'alertThresholdPercent', 'notes', 'visibility', 'ownerMemberId',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == budgetId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.monthKey is string && data.monthKey.size() <= 20 &&
+        data.categoryId is string && data.categoryId.size() <= 128 &&
+        data.categoryName is string && data.categoryName.size() <= 120 &&
+        data.limitAmount is number && data.limitAmount > 0 &&
+        isValidOptionalNumber(data, 'alertThresholdPercent') &&
+        isValidOptionalString(data, 'notes', 500) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicle(data, userId, vehicleId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'vehicleType', 'registrationNumber',
+          'fuelType', 'initialOdometer', 'currentOdometer', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'name', 'vehicleType', 'registrationNumber',
+          'brand', 'model', 'purchaseDate', 'purchasePrice', 'fuelType',
+          'initialOdometer', 'currentOdometer', 'photoUrl', 'notes', 'status',
+          'saleDate', 'salePrice', 'buyerName', 'resaleNotes', 'odometerAdjustments',
+          'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == vehicleId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.vehicleType in ['motorcycle', 'scooter', 'car', 'other'] &&
+        data.registrationNumber is string && data.registrationNumber.size() <= 40 &&
+        isValidOptionalString(data, 'brand', 80) &&
+        isValidOptionalString(data, 'model', 80) &&
+        isValidOptionalString(data, 'purchaseDate', 20) &&
+        isValidOptionalNumber(data, 'purchasePrice') &&
+        data.fuelType in ['petrol', 'diesel', 'electric', 'cng', 'hybrid'] &&
+        data.initialOdometer is number && data.initialOdometer >= 0 &&
+        data.currentOdometer is number && data.currentOdometer >= 0 &&
+        isValidOptionalString(data, 'photoUrl', 500) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        data.status in ['active', 'inactive', 'sold'] &&
+        isValidOptionalString(data, 'saleDate', 20) &&
+        isValidOptionalNumber(data, 'salePrice') &&
+        isValidOptionalString(data, 'buyerName', 120) &&
+        isValidOptionalString(data, 'resaleNotes', 1000) &&
+        isValidOptionalMapList(data, 'odometerAdjustments', 100) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleTrip(data, userId, tripId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'vehicleId', 'date', 'entryMethod', 'distanceKm',
+          'purpose', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'vehicleId', 'date', 'entryMethod', 'startOdometer',
+          'endOdometer', 'distanceKm', 'purpose', 'odometerPhotoUrl',
+          'gpsDurationMinutes', 'gpsStartLat', 'gpsStartLng', 'gpsEndLat', 'gpsEndLng',
+          'gpsRouteSummary', 'notes', 'visibility', 'ownerMemberId',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == tripId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.vehicleId is string && data.vehicleId.size() <= 128 &&
+        data.date is string && data.date.size() <= 20 &&
+        data.entryMethod in ['odometer', 'direct_km', 'gps'] &&
+        isValidOptionalNumber(data, 'startOdometer') &&
+        isValidOptionalNumber(data, 'endOdometer') &&
+        data.distanceKm is number && data.distanceKm >= 0 &&
+        data.purpose in ['office', 'personal', 'family', 'business', 'shopping', 'other'] &&
+        isValidOptionalString(data, 'odometerPhotoUrl', 500) &&
+        isValidOptionalNumber(data, 'gpsDurationMinutes') &&
+        isValidOptionalNumber(data, 'gpsStartLat') &&
+        isValidOptionalNumber(data, 'gpsStartLng') &&
+        isValidOptionalNumber(data, 'gpsEndLat') &&
+        isValidOptionalNumber(data, 'gpsEndLng') &&
+        isValidOptionalString(data, 'gpsRouteSummary', 500) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleFuelLog(data, userId, fuelId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'vehicleId', 'date', 'odometer', 'fuelType',
+          'quantity', 'pricePerUnit', 'totalAmount', 'bankAccountId', 'isFullTank',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'vehicleId', 'date', 'time', 'odometer', 'fuelType',
+          'quantity', 'pricePerUnit', 'totalAmount', 'stationName', 'stationLocation',
+          'paymentMethod', 'bankAccountId', 'isFullTank', 'receiptUrl', 'notes',
+          'recordAsExpense', 'linkedExpenseId', 'visibility', 'ownerMemberId',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == fuelId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.vehicleId is string && data.vehicleId.size() <= 128 &&
+        data.date is string && data.date.size() <= 20 &&
+        isValidOptionalString(data, 'time', 20) &&
+        data.odometer is number && data.odometer >= 0 &&
+        data.fuelType in ['petrol', 'diesel', 'electric', 'cng', 'hybrid'] &&
+        data.quantity is number && data.quantity > 0 &&
+        data.pricePerUnit is number && data.pricePerUnit >= 0 &&
+        data.totalAmount is number && data.totalAmount >= 0 &&
+        isValidOptionalString(data, 'stationName', 120) &&
+        isValidOptionalString(data, 'stationLocation', 200) &&
+        isValidOptionalString(data, 'paymentMethod', 60) &&
+        data.bankAccountId is string && data.bankAccountId.size() <= 128 &&
+        data.isFullTank is bool &&
+        isValidOptionalString(data, 'receiptUrl', 500) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        isValidOptionalBool(data, 'recordAsExpense') &&
+        isValidOptionalString(data, 'linkedExpenseId', 128) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleMaintenanceLog(data, userId, maintId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'vehicleId', 'date', 'odometer', 'logKind',
+          'totalCost', 'bankAccountId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'vehicleId', 'date', 'odometer', 'logKind',
+          'categories', 'jobs', 'partsCost', 'labourCost', 'additionalCharges', 'totalCost',
+          'workshopName', 'mechanicName', 'emergencyType', 'componentType', 'componentBrand',
+          'componentSpec', 'installDate', 'installOdometer', 'replaceDate', 'replaceOdometer',
+          'nextServiceDate', 'nextServiceOdometer', 'billUrl', 'paymentMethod',
+          'bankAccountId', 'recordAsExpense', 'linkedExpenseId', 'completedScheduleIds',
+          'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == maintId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.vehicleId is string && data.vehicleId.size() <= 128 &&
+        data.date is string && data.date.size() <= 20 &&
+        data.odometer is number && data.odometer >= 0 &&
+        data.logKind in ['regular', 'emergency', 'component', 'make_service'] &&
+        isValidOptionalStringList(data, 'categories', 40) &&
+        isValidOptionalMapList(data, 'jobs', 50) &&
+        isValidOptionalNumber(data, 'partsCost') &&
+        isValidOptionalNumber(data, 'labourCost') &&
+        isValidOptionalNumber(data, 'additionalCharges') &&
+        data.totalCost is number && data.totalCost >= 0 &&
+        isValidOptionalString(data, 'workshopName', 120) &&
+        isValidOptionalString(data, 'mechanicName', 120) &&
+        isValidOptionalString(data, 'emergencyType', 120) &&
+        (!('componentType' in data) || data.componentType in ['tyre', 'battery', 'chain_sprocket', 'brake_pad', 'air_filter', 'clutch', 'other']) &&
+        isValidOptionalString(data, 'componentBrand', 120) &&
+        isValidOptionalString(data, 'componentSpec', 120) &&
+        isValidOptionalString(data, 'installDate', 20) &&
+        isValidOptionalNumber(data, 'installOdometer') &&
+        isValidOptionalString(data, 'replaceDate', 20) &&
+        isValidOptionalNumber(data, 'replaceOdometer') &&
+        isValidOptionalString(data, 'nextServiceDate', 20) &&
+        isValidOptionalNumber(data, 'nextServiceOdometer') &&
+        isValidOptionalString(data, 'billUrl', 500) &&
+        isValidOptionalString(data, 'paymentMethod', 60) &&
+        data.bankAccountId is string && data.bankAccountId.size() <= 128 &&
+        isValidOptionalBool(data, 'recordAsExpense') &&
+        isValidOptionalString(data, 'linkedExpenseId', 128) &&
+        isValidOptionalStringList(data, 'completedScheduleIds', 50) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleServiceSchedule(data, userId, scheduleId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'vehicleId', 'itemName', 'triggerMode', 'active',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'vehicleId', 'itemName', 'triggerMode', 'intervalKm',
+          'intervalDays', 'lastDoneDate', 'lastDoneOdometer', 'nextDueDate', 'nextDueOdometer',
+          'advanceKmAlerts', 'advanceDayAlerts', 'snoozedUntilDate', 'snoozedUntilOdometer',
+          'completedCount', 'lastCompletedAt', 'active', 'notes',
+          'visibility', 'ownerMemberId', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == scheduleId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.vehicleId is string && data.vehicleId.size() <= 128 &&
+        data.itemName is string && data.itemName.size() >= 1 && data.itemName.size() <= 120 &&
+        data.triggerMode in ['km', 'date', 'whichever_first'] &&
+        isValidOptionalNumber(data, 'intervalKm') &&
+        isValidOptionalNumber(data, 'intervalDays') &&
+        isValidOptionalString(data, 'lastDoneDate', 20) &&
+        isValidOptionalNumber(data, 'lastDoneOdometer') &&
+        isValidOptionalString(data, 'nextDueDate', 20) &&
+        isValidOptionalNumber(data, 'nextDueOdometer') &&
+        (!('advanceKmAlerts' in data) || (data.advanceKmAlerts is list && data.advanceKmAlerts.size() <= 10)) &&
+        (!('advanceDayAlerts' in data) || (data.advanceDayAlerts is list && data.advanceDayAlerts.size() <= 10)) &&
+        isValidOptionalString(data, 'snoozedUntilDate', 20) &&
+        isValidOptionalNumber(data, 'snoozedUntilOdometer') &&
+        isValidOptionalNumber(data, 'completedCount') &&
+        isValidOptionalString(data, 'lastCompletedAt', 40) &&
+        data.active is bool &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidVehicleDocument(data, userId, docId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'vehicleId', 'documentType', 'title', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'vehicleId', 'documentType', 'title', 'documentNumber',
+          'providerName', 'issueDate', 'expiryDate', 'feeAmount', 'paymentMethod',
+          'bankAccountId', 'recordAsExpense', 'linkedExpenseId', 'alertDaysBefore',
+          'fileUrl', 'fileName', 'notes', 'visibility', 'ownerMemberId',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == docId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.vehicleId is string && data.vehicleId.size() <= 128 &&
+        data.documentType in ['rc', 'insurance', 'puc', 'driving_licence', 'purchase', 'warranty', 'service', 'other'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        isValidOptionalString(data, 'documentNumber', 80) &&
+        isValidOptionalString(data, 'providerName', 120) &&
+        isValidOptionalString(data, 'issueDate', 20) &&
+        isValidOptionalString(data, 'expiryDate', 20) &&
+        isValidOptionalNumber(data, 'feeAmount') &&
+        isValidOptionalString(data, 'paymentMethod', 60) &&
+        isValidOptionalString(data, 'bankAccountId', 128) &&
+        isValidOptionalBool(data, 'recordAsExpense') &&
+        isValidOptionalString(data, 'linkedExpenseId', 128) &&
+        (!('alertDaysBefore' in data) || (data.alertDaysBefore is list && data.alertDaysBefore.size() <= 10)) &&
+        isValidOptionalString(data, 'fileUrl', 500) &&
+        isValidOptionalString(data, 'fileName', 160) &&
+        isValidOptionalString(data, 'notes', 1000) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRentLeaseEntry(data, userId, entryId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'entryType', 'propertyName', 'amount', 'date',
+          'paymentMethod', 'bankAccountId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'entryType', 'propertyName', 'partyName', 'amount',
+          'date', 'monthKey', 'description', 'paymentMethod', 'bankAccountId',
+          'status', 'enteredBy', 'visibility', 'ownerMemberId', 'clientUpdatedAt',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.id == entryId && isValidId(data.id) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.entryType in ['rent_paid', 'rent_received', 'lease_paid', 'lease_received'] &&
+        data.propertyName is string && data.propertyName.size() >= 1 && data.propertyName.size() <= 160 &&
+        isValidOptionalString(data, 'partyName', 120) &&
+        data.amount is number && data.amount > 0 &&
+        data.date is string && data.date.size() <= 20 &&
+        isValidOptionalString(data, 'monthKey', 20) &&
+        isValidOptionalString(data, 'description', 500) &&
+        data.paymentMethod is string && data.paymentMethod.size() <= 60 &&
+        data.bankAccountId is string && data.bankAccountId.size() <= 128 &&
+        (!('status' in data) || data.status in ['paid', 'received', 'pending']) &&
+        isValidOptionalString(data, 'enteredBy', 80) &&
+        (!('visibility' in data) || data.visibility in ['family', 'personal']) &&
+        isValidOptionalString(data, 'ownerMemberId', 128) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceMember(data, userId, memberUid) {
+      return data.keys().hasAll([
+          'uid', 'userId', 'email', 'displayName', 'role', 'active', 'permissions',
+          'joinedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'userId', 'email', 'displayName', 'role', 'active', 'permissions',
+          'invitedByUid', 'inviteId', 'joinedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == memberUid && isValidId(data.uid) &&
+        data.userId == userId && isValidId(data.userId) &&
+        data.email is string && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['Owner', 'Family Admin', 'Family Member', 'View Only'] &&
+        data.active is bool &&
+        data.permissions is map &&
+        isValidOptionalString(data, 'invitedByUid', 128) &&
+        isValidOptionalString(data, 'inviteId', 128) &&
+        data.joinedAt is string && data.joinedAt.size() <= 40 &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidWorkspaceInvite(data, inviteId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'ownerUid', 'ownerName', 'invitedEmail', 'invitedEmailLower',
+          'role', 'permissions', 'status', 'expiresAt', 'clientCreatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'userId', 'ownerUid', 'ownerName', 'ownerEmail', 'invitedEmail', 'invitedEmailLower',
+          'invitedName', 'role', 'permissions', 'status', 'expiresAt', 'clientCreatedAt',
+          'acceptedByUid', 'acceptedAt', 'revokedAt', 'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.id == inviteId && isValidId(data.id) &&
+        data.userId == data.ownerUid && isValidId(data.ownerUid) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 120 &&
+        isValidOptionalString(data, 'ownerEmail', 254) &&
+        data.invitedEmail is string && data.invitedEmail.size() >= 3 && data.invitedEmail.size() <= 254 &&
+        data.invitedEmailLower is string && data.invitedEmailLower.size() >= 3 && data.invitedEmailLower.size() <= 254 &&
+        isValidOptionalString(data, 'invitedName', 120) &&
+        data.role in ['Family Admin', 'Family Member', 'View Only'] &&
+        data.permissions is map &&
+        data.status in ['pending', 'accepted', 'revoked', 'expired'] &&
+        data.expiresAt is string && data.expiresAt.size() <= 40 &&
+        data.clientCreatedAt is string && data.clientCreatedAt.size() <= 40 &&
+        isValidOptionalString(data, 'acceptedByUid', 128) &&
+        isValidOptionalString(data, 'acceptedAt', 40) &&
+        isValidOptionalString(data, 'revokedAt', 40) &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserWorkspaceLink(data, uid) {
+      return data.keys().hasAll([
+          'uid', 'userId', 'activeWorkspaceOwnerUid', 'role', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'userId', 'activeWorkspaceOwnerUid', 'workspaceName', 'role',
+          'clientUpdatedAt', 'createdAt', 'updatedAt'
+        ]) &&
+        data.uid == uid && isValidId(data.uid) &&
+        data.userId == uid && isValidId(data.userId) &&
+        data.activeWorkspaceOwnerUid is string && isValidId(data.activeWorkspaceOwnerUid) &&
+        isValidOptionalString(data, 'workspaceName', 120) &&
+        data.role in ['Owner', 'Family Admin', 'Family Member', 'View Only'] &&
+        isValidOptionalString(data, 'clientUpdatedAt', 40) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // Read-only connection health test
+    match /test/{docId} {
+      allow get: if isValidId(docId) && docId == 'connection';
+      allow list, write: if false;
+    }
+
+    // Per-user workspace root (zero cross-user reads or role escalation)
+    match /users/{userId} {
+      allow list: if false;
+      allow get: if isValidId(userId) && (isOwner(userId) || isActiveWorkspaceMember(userId));
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserWorkspace(incoming(), userId) &&
+        hasCreateTimestamps(userId);
+      allow update: if isValidId(userId) && (
+        (
+          isOwner(userId) &&
+          isValidUserWorkspace(incoming(), userId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().role == existing().role &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'syncRevision', 'lastAutoBackupDateIST', 'updatedAt'
+            ]) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'syncRevision', 'lastAutoBackupDateIST', 'updatedAt', 'email', 'displayName'
+              ]) &&
+              !('email' in incoming()) &&
+              !('displayName' in incoming())
+            ) ||
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'syncRevision', 'lastAutoBackupDateIST', 'updatedAt',
+                'email', 'displayName', 'uid', 'lastSyncedAt', 'lastUpdatedAt', 'schemaVersion', 'photoURL'
+              ]) &&
+              !('email' in incoming()) &&
+              !('displayName' in incoming()) &&
+              !('uid' in incoming()) &&
+              !('lastSyncedAt' in incoming()) &&
+              !('lastUpdatedAt' in incoming()) &&
+              !('schemaVersion' in incoming()) &&
+              !('photoURL' in incoming())
+            )
+          )
+        ) ||
+        (
+          isOwner(userId) &&
+          isValidUserWorkspace(incoming(), userId) &&
+          (!('createdAt' in existing()) || !(existing().createdAt is timestamp)) &&
+          incoming().userId == userId &&
+          incoming().role == 'user' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          !('email' in incoming()) &&
+          !('displayName' in incoming()) &&
+          !('uid' in incoming()) &&
+          !('lastSyncedAt' in incoming()) &&
+          !('lastUpdatedAt' in incoming()) &&
+          !('schemaVersion' in incoming()) &&
+          !('photoURL' in incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'userId', 'role', 'syncRevision', 'lastAutoBackupDateIST',
+            'createdAt', 'updatedAt', 'email', 'displayName',
+            'uid', 'lastSyncedAt', 'lastUpdatedAt', 'schemaVersion', 'photoURL'
+          ])
+        ) ||
+        (
+          canMemberAnyWriteSection(userId) &&
+          isValidUserWorkspace(incoming(), userId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().role == existing().role &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['syncRevision', 'updatedAt'])
+        )
+      );
+      allow delete: if false;
+
+      // Isolated PII profile (strictly Owner only - never readable by other family members)
+      match /private/{docId} {
+        allow get: if isValidId(docId) && docId == 'profile' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(docId) &&
+          docId == 'profile' &&
+          isOwner(userId) &&
+          parentUserExists(userId) &&
+          isValidPrivateProfile(incoming(), userId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(docId) &&
+          docId == 'profile' &&
+          isOwner(userId) &&
+          isValidPrivateProfile(incoming(), userId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'email', 'displayName', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      // Per-user settings & categories
+      match /finance/{docId} {
+        allow get: if isValidId(docId) && docId == 'settings' && (isOwner(userId) || isActiveWorkspaceMember(userId));
+        allow list: if false;
+        allow create: if isValidId(docId) &&
+          docId == 'settings' &&
+          isOwner(userId) &&
+          parentUserExists(userId) &&
+          isValidSettings(incoming(), userId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(docId) &&
+          docId == 'settings' &&
+          isValidSettings(incoming(), userId) &&
+          hasImmutableUserAndCreated(userId) && (
+            (
+              (isOwner(userId) || canMemberSectionAction(userId, 'settings', 'manageSettings')) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'appTitle', 'branding', 'modules', 'dashboardCards',
+                'moduleOrder', 'businessCategories', 'businessNames',
+                'deletedCategoryIds', 'workspaceMode', 'themeAccent', 'language',
+                'familyMembers', 'activeMemberName', 'categories',
+                'autoLockMinutes', 'currency', 'onboarding', 'aiCoachFeedback',
+                'vehicleSettings', 'appliedMutationIds', 'syncConflicts', 'updatedAt'
+              ])
+            ) ||
+            (
+              canMemberAnyWriteSection(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['appliedMutationIds', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /workspaceMembers/{memberUid} {
+        allow get: if isValidId(memberUid) && (
+          isOwner(userId) ||
+          isOwner(memberUid) ||
+          canMemberSectionAction(userId, 'settings', 'manageAccess')
+        );
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'settings', 'view') && existing().userId == userId);
+        allow create: if isValidId(memberUid) &&
+          parentUserExists(userId) &&
+          isValidWorkspaceMember(incoming(), userId, memberUid) &&
+          hasCreateTimestamps(userId) && (
+            isOwner(userId) ||
+            (
+              canMemberSectionAction(userId, 'settings', 'manageAccess') &&
+              incoming().role != 'Owner'
+            ) ||
+            (
+              isOwner(memberUid) &&
+              ('inviteId' in incoming()) &&
+              incoming().inviteId is string &&
+              isValidId(incoming().inviteId) &&
+              request.auth.token.email_verified == true &&
+              exists(/databases/$(database)/documents/familyInvites/$(incoming().inviteId)) &&
+              isValidInviteAcceptanceData(
+                userId,
+                get(/databases/$(database)/documents/familyInvites/$(incoming().inviteId)).data,
+                getAfter(/databases/$(database)/documents/familyInvites/$(incoming().inviteId)).data
+              )
+            )
+          );
+        allow update: if isValidId(memberUid) &&
+          isValidWorkspaceMember(incoming(), userId, memberUid) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().uid == existing().uid &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'role', 'active', 'permissions', 'clientUpdatedAt', 'updatedAt'
+          ]) && (
+            isOwner(userId) ||
+            (
+              canMemberSectionAction(userId, 'settings', 'manageAccess') &&
+              memberUid != userId &&
+              memberUid != request.auth.uid &&
+              existing().role != 'Owner' &&
+              incoming().role != 'Owner'
+            )
+          );
+        allow delete: if isValidId(memberUid) && (
+          (isOwner(userId) && memberUid != userId) ||
+          (isOwner(memberUid) && memberUid != userId) ||
+          (canMemberSectionAction(userId, 'settings', 'manageAccess') && memberUid != userId && memberUid != request.auth.uid)
+        );
+      }
+
+      match /bankAccounts/{accountId} {
+        allow get: if isValidId(accountId) && (
+          isOwner(userId) ||
+          canMemberReadBankAccounts(userId)
+        );
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberReadBankAccounts(userId) && existing().userId == userId);
+        allow create: if isValidId(accountId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'bankAccounts', 'add') && parentUserExists(userId))) &&
+          isValidBankAccount(incoming(), userId, accountId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(accountId) &&
+          isValidBankAccount(incoming(), userId, accountId) &&
+          hasImmutableUserAndCreated(userId) && (
+            (
+              (isOwner(userId) || canMemberSectionAction(userId, 'bankAccounts', 'edit')) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name', 'accountType', 'accountSubtype', 'nickname', 'accountHolder',
+                'accountStatus', 'accountNumberMask', 'openingBalance',
+                'openingBalanceDate', 'currentBalance', 'allowOverdraft', 'lastReconciledAt',
+                'lastReconciledBalance', 'reconciliationHistory', 'notes',
+                'clientUpdatedAt', 'updatedAt'
+              ])
+            ) ||
+            (
+              canMemberAnyWriteSection(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['currentBalance', 'clientUpdatedAt', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(accountId) && (isOwner(userId) || canMemberSectionAction(userId, 'bankAccounts', 'delete'));
+      }
+
+      match /bankTransfers/{transferId} {
+        allow get: if isValidId(transferId) && (
+          isOwner(userId) ||
+          canMemberSectionAction(userId, 'bankAccounts', 'view') ||
+          canMemberSectionAction(userId, 'cashManagement', 'view')
+        );
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          ((canMemberSectionAction(userId, 'bankAccounts', 'view') || canMemberSectionAction(userId, 'cashManagement', 'view')) && existing().userId == userId);
+        allow create: if isValidId(transferId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || ((canMemberSectionAction(userId, 'bankAccounts', 'add') || canMemberSectionAction(userId, 'cashManagement', 'add')) && parentUserExists(userId))) &&
+          isValidBankTransfer(incoming(), userId, transferId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(transferId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'bankAccounts', 'edit') || canMemberSectionAction(userId, 'cashManagement', 'edit')) &&
+          isValidBankTransfer(incoming(), userId, transferId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'fromAccountId', 'toAccountId', 'amount', 'paymentMethod',
+            'notes', 'enteredBy', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(transferId) && (isOwner(userId) || canMemberSectionAction(userId, 'bankAccounts', 'delete') || canMemberSectionAction(userId, 'cashManagement', 'delete'));
+      }
+
+      match /rentalHouses/{houseId} {
+        allow get: if isValidId(houseId) && (isOwner(userId) || canMemberSectionAction(userId, 'rentalHouses', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'rentalHouses', 'view') && existing().userId == userId);
+        allow create: if isValidId(houseId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'rentalHouses', 'add') && parentUserExists(userId))) &&
+          isValidRentalHouse(incoming(), userId, houseId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(houseId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'rentalHouses', 'edit')) &&
+          isValidRentalHouse(incoming(), userId, houseId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'address', 'tenantName', 'tenantContact',
+            'monthlyRent', 'rentDueDate', 'rentStatus', 'rentPaymentDate',
+            'bescomAccountNumber', 'bescomAmount', 'bescomDueDate', 'bescomStatus',
+            'bescomPaymentDate', 'otherCharges', 'otherChargesNotes',
+            'monthlyRecords', 'notes', 'photos', 'paymentHistory',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(houseId) && (isOwner(userId) || canMemberSectionAction(userId, 'rentalHouses', 'delete'));
+      }
+
+      match /rentLeaseEntries/{entryId} {
+        allow get: if isValidId(entryId) && (isOwner(userId) || canMemberSectionAction(userId, 'rentalHouses', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'rentalHouses', 'view') && existing().userId == userId);
+        allow create: if isValidId(entryId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'rentalHouses', 'add') && parentUserExists(userId))) &&
+          isValidRentLeaseEntry(incoming(), userId, entryId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(entryId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'rentalHouses', 'edit')) &&
+          isValidRentLeaseEntry(incoming(), userId, entryId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'entryType', 'propertyName', 'partyName', 'amount', 'date', 'monthKey',
+            'description', 'paymentMethod', 'bankAccountId', 'status', 'enteredBy',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(entryId) && (isOwner(userId) || canMemberSectionAction(userId, 'rentalHouses', 'delete'));
+      }
+
+      match /incomes/{incomeId} {
+        allow get: if isValidId(incomeId) && (isOwner(userId) || canMemberSectionAction(userId, 'income', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'income', 'view') && existing().userId == userId);
+        allow create: if isValidId(incomeId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'income', 'add') && parentUserExists(userId))) &&
+          isValidIncome(incoming(), userId, incomeId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(incomeId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'income', 'edit')) &&
+          isValidIncome(incoming(), userId, incomeId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'amount', 'source', 'category', 'bankAccountId',
+            'paymentMethod', 'description', 'receivedBy', 'isRecurring',
+            'incomeStatus', 'notes', 'receiptUrl', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(incomeId) && (isOwner(userId) || canMemberSectionAction(userId, 'income', 'delete'));
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isValidId(expenseId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'expenses', 'view') && existing().userId == userId);
+        allow create: if isValidId(expenseId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'expenses', 'add') && parentUserExists(userId))) &&
+          isValidExpense(incoming(), userId, expenseId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(expenseId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'edit')) &&
+          isValidExpense(incoming(), userId, expenseId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'categoryId', 'categoryName', 'subcategory', 'amount', 'bankAccountId',
+            'paymentMethod', 'expenseScope', 'payee', 'description', 'enteredBy',
+            'paymentStatus', 'dueDate', 'isRecurring', 'isFixed',
+            'receiptUrl', 'notes', 'visibility', 'ownerMemberId',
+            'vehicleId', 'vehicleSourceType', 'vehicleSourceId',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(expenseId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'delete'));
+      }
+
+      match /businessRecords/{recordId} {
+        allow get: if isValidId(recordId) && (isOwner(userId) || canMemberSectionAction(userId, 'business', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'business', 'view') && existing().userId == userId);
+        allow create: if isValidId(recordId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'business', 'add') && parentUserExists(userId))) &&
+          isValidBusinessRecord(incoming(), userId, recordId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(recordId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'business', 'edit')) &&
+          isValidBusinessRecord(incoming(), userId, recordId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'businessId', 'businessName', 'entryType', 'transferDirection',
+            'sourceName', 'category', 'partyId', 'partyName', 'quantity', 'unitPrice', 'grossSales',
+            'otherIncome', 'platformCommission', 'advertisingExpenses',
+            'groceryDeductions', 'otherExpenses', 'customFields',
+            'netSettlement', 'actualBankReceived', 'pendingPayout',
+            'paymentStatus', 'paymentMethod', 'settlementDate', 'bankAccountId',
+            'notes', 'receiptUrl', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(recordId) && (isOwner(userId) || canMemberSectionAction(userId, 'business', 'delete'));
+      }
+
+      match /businessProfiles/{profileId} {
+        allow get: if isValidId(profileId) && (isOwner(userId) || canMemberSectionAction(userId, 'business', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'business', 'view') && existing().userId == userId);
+        allow create: if isValidId(profileId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'business', 'add') && parentUserExists(userId))) &&
+          isValidBusinessProfile(incoming(), userId, profileId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(profileId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'business', 'edit')) &&
+          isValidBusinessProfile(incoming(), userId, profileId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'industryType', 'usesOnlineDeliveryPlatforms', 'defaultBankAccountId',
+            'customCategories', 'notes', 'active', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(profileId) && (isOwner(userId) || canMemberSectionAction(userId, 'business', 'delete'));
+      }
+
+      match /businessParties/{partyId} {
+        allow get: if isValidId(partyId) && (isOwner(userId) || canMemberSectionAction(userId, 'business', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'business', 'view') && existing().userId == userId);
+        allow create: if isValidId(partyId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'business', 'add') && parentUserExists(userId))) &&
+          isValidBusinessParty(incoming(), userId, partyId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(partyId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'business', 'edit')) &&
+          isValidBusinessParty(incoming(), userId, partyId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessId', 'businessName', 'partyType', 'name', 'phone', 'openingBalance',
+            'balanceAmount', 'advanceBalance', 'dueDate', 'notes', 'history', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(partyId) && (isOwner(userId) || canMemberSectionAction(userId, 'business', 'delete'));
+      }
+
+      match /businessInventory/{itemId} {
+        allow get: if isValidId(itemId) && (isOwner(userId) || canMemberSectionAction(userId, 'business', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'business', 'view') && existing().userId == userId);
+        allow create: if isValidId(itemId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'business', 'add') && parentUserExists(userId))) &&
+          isValidBusinessInventory(incoming(), userId, itemId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(itemId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'business', 'edit')) &&
+          isValidBusinessInventory(incoming(), userId, itemId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessId', 'businessName', 'itemName', 'unit', 'quantityOnHand',
+            'reorderLevel', 'unitCost', 'sellingPrice', 'notes', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(itemId) && (isOwner(userId) || canMemberSectionAction(userId, 'business', 'delete'));
+      }
+
+      match /savingsGoals/{goalId} {
+        allow get: if isValidId(goalId) && (isOwner(userId) || canMemberSectionAction(userId, 'savings', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'savings', 'view') && existing().userId == userId);
+        allow create: if isValidId(goalId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'savings', 'add') && parentUserExists(userId))) &&
+          isValidSavingsGoal(incoming(), userId, goalId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(goalId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'savings', 'edit')) &&
+          isValidSavingsGoal(incoming(), userId, goalId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'investmentType', 'goalCategory', 'linkedLoanId', 'goldGrams',
+            'targetAmount', 'currentAmount', 'startDate',
+            'targetDate', 'notes', 'bankAccountId', 'depositHistory',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(goalId) && (isOwner(userId) || canMemberSectionAction(userId, 'savings', 'delete'));
+      }
+
+      match /loans/{loanId} {
+        allow get: if isValidId(loanId) && (isOwner(userId) || canMemberSectionAction(userId, 'loans', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'loans', 'view') && existing().userId == userId);
+        allow create: if isValidId(loanId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'loans', 'add') && parentUserExists(userId))) &&
+          isValidLoan(incoming(), userId, loanId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(loanId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'loans', 'edit')) &&
+          isValidLoan(incoming(), userId, loanId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'lender', 'originalAmount', 'interestRate', 'emiAmount',
+            'paymentDueDate', 'startDate', 'amountPaid', 'remainingBalance',
+            'notes', 'bankAccountId', 'paymentHistory', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(loanId) && (isOwner(userId) || canMemberSectionAction(userId, 'loans', 'delete'));
+      }
+
+      match /moneyGiven/{recordId} {
+        allow get: if isValidId(recordId) && (isOwner(userId) || canMemberSectionAction(userId, 'moneyGiven', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'moneyGiven', 'view') && existing().userId == userId);
+        allow create: if isValidId(recordId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'moneyGiven', 'add') && parentUserExists(userId))) &&
+          isValidMoneyGiven(incoming(), userId, recordId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(recordId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'moneyGiven', 'edit')) &&
+          isValidMoneyGiven(incoming(), userId, recordId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'direction', 'personName', 'contact', 'amountGiven', 'dateGiven',
+            'expectedReturnDate', 'amountReturned', 'remainingAmount',
+            'status', 'linkedAccountId', 'affectAccountOnCreate', 'splitDetails',
+            'notes', 'returnHistory', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(recordId) && (isOwner(userId) || canMemberSectionAction(userId, 'moneyGiven', 'delete'));
+      }
+
+      match /creditCards/{cardId} {
+        allow get: if isValidId(cardId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'view') || canMemberSectionAction(userId, 'bankAccounts', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          ((canMemberSectionAction(userId, 'expenses', 'view') || canMemberSectionAction(userId, 'bankAccounts', 'view')) && existing().userId == userId);
+        allow create: if isValidId(cardId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || ((canMemberSectionAction(userId, 'expenses', 'add') || canMemberSectionAction(userId, 'bankAccounts', 'add')) && parentUserExists(userId))) &&
+          isValidCreditCard(incoming(), userId, cardId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(cardId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'edit') || canMemberSectionAction(userId, 'bankAccounts', 'edit')) &&
+          isValidCreditCard(incoming(), userId, cardId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'cardName', 'issuerBank', 'last4', 'creditLimit', 'currentOutstanding',
+            'billingCycleDay', 'paymentDueDay', 'rewardPoints', 'defaultBankAccountId',
+            'status', 'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(cardId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'delete') || canMemberSectionAction(userId, 'bankAccounts', 'delete'));
+      }
+
+      match /creditCardTransactions/{txId} {
+        allow get: if isValidId(txId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'expenses', 'view') && existing().userId == userId);
+        allow create: if isValidId(txId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'expenses', 'add') && parentUserExists(userId))) &&
+          isValidCreditCardTx(incoming(), userId, txId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(txId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'edit')) &&
+          isValidCreditCardTx(incoming(), userId, txId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'cardId', 'date', 'amount', 'categoryId', 'categoryName', 'merchant',
+            'description', 'isEmi', 'emiMonths', 'notes', 'visibility', 'ownerMemberId',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(txId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'delete'));
+      }
+
+      match /creditCardPayments/{paymentId} {
+        allow get: if isValidId(paymentId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'view') || canMemberSectionAction(userId, 'bankAccounts', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          ((canMemberSectionAction(userId, 'expenses', 'view') || canMemberSectionAction(userId, 'bankAccounts', 'view')) && existing().userId == userId);
+        allow create: if isValidId(paymentId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || ((canMemberSectionAction(userId, 'expenses', 'add') || canMemberSectionAction(userId, 'bankAccounts', 'add')) && parentUserExists(userId))) &&
+          isValidCreditCardPayment(incoming(), userId, paymentId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(paymentId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'edit') || canMemberSectionAction(userId, 'bankAccounts', 'edit')) &&
+          isValidCreditCardPayment(incoming(), userId, paymentId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'cardId', 'date', 'amount', 'bankAccountId', 'paymentMethod', 'notes',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(paymentId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'delete') || canMemberSectionAction(userId, 'bankAccounts', 'delete'));
+      }
+
+      match /budgets/{budgetId} {
+        allow get: if isValidId(budgetId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'expenses', 'view') && existing().userId == userId);
+        allow create: if isValidId(budgetId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'expenses', 'add') && parentUserExists(userId))) &&
+          isValidBudget(incoming(), userId, budgetId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(budgetId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'edit')) &&
+          isValidBudget(incoming(), userId, budgetId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthKey', 'categoryId', 'categoryName', 'limitAmount', 'alertThresholdPercent',
+            'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(budgetId) && (isOwner(userId) || canMemberSectionAction(userId, 'expenses', 'delete'));
+      }
+
+      match /vehicles/{vehicleId} {
+        allow get: if isValidId(vehicleId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'vehicles', 'view') && existing().userId == userId);
+        allow create: if isValidId(vehicleId) && ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'vehicles', 'add') && parentUserExists(userId))) &&
+          isValidVehicle(incoming(), userId, vehicleId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(vehicleId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'edit')) &&
+          isValidVehicle(incoming(), userId, vehicleId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'vehicleType', 'registrationNumber', 'brand', 'model', 'purchaseDate',
+            'purchasePrice', 'fuelType', 'initialOdometer', 'currentOdometer', 'photoUrl',
+            'notes', 'status', 'saleDate', 'salePrice', 'buyerName', 'resaleNotes',
+            'odometerAdjustments', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(vehicleId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'delete'));
+      }
+
+      match /vehicleTrips/{tripId} {
+        allow get: if isValidId(tripId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'vehicles', 'view') && existing().userId == userId);
+        allow create: if isValidId(tripId) && ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'vehicles', 'add') && parentUserExists(userId))) &&
+          isValidVehicleTrip(incoming(), userId, tripId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(tripId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'edit')) &&
+          isValidVehicleTrip(incoming(), userId, tripId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'date', 'entryMethod', 'startOdometer', 'endOdometer', 'distanceKm',
+            'purpose', 'odometerPhotoUrl', 'gpsDurationMinutes', 'gpsStartLat', 'gpsStartLng',
+            'gpsEndLat', 'gpsEndLng', 'gpsRouteSummary', 'notes', 'visibility', 'ownerMemberId',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(tripId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'delete'));
+      }
+
+      match /vehicleFuelLogs/{fuelId} {
+        allow get: if isValidId(fuelId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'vehicles', 'view') && existing().userId == userId);
+        allow create: if isValidId(fuelId) && ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'vehicles', 'add') && parentUserExists(userId))) &&
+          isValidVehicleFuelLog(incoming(), userId, fuelId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(fuelId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'edit')) &&
+          isValidVehicleFuelLog(incoming(), userId, fuelId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'date', 'time', 'odometer', 'fuelType', 'quantity', 'pricePerUnit',
+            'totalAmount', 'stationName', 'stationLocation', 'paymentMethod', 'bankAccountId',
+            'isFullTank', 'receiptUrl', 'notes', 'recordAsExpense', 'linkedExpenseId',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(fuelId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'delete'));
+      }
+
+      match /vehicleMaintenanceLogs/{maintId} {
+        allow get: if isValidId(maintId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'vehicles', 'view') && existing().userId == userId);
+        allow create: if isValidId(maintId) && ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'vehicles', 'add') && parentUserExists(userId))) &&
+          isValidVehicleMaintenanceLog(incoming(), userId, maintId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(maintId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'edit')) &&
+          isValidVehicleMaintenanceLog(incoming(), userId, maintId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'date', 'odometer', 'logKind', 'categories', 'jobs', 'partsCost',
+            'labourCost', 'additionalCharges', 'totalCost', 'workshopName', 'mechanicName',
+            'emergencyType', 'componentType', 'componentBrand', 'componentSpec', 'installDate',
+            'installOdometer', 'replaceDate', 'replaceOdometer', 'nextServiceDate',
+            'nextServiceOdometer', 'billUrl', 'paymentMethod', 'bankAccountId',
+            'recordAsExpense', 'linkedExpenseId', 'completedScheduleIds', 'notes',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(maintId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'delete'));
+      }
+
+      match /vehicleServiceSchedules/{scheduleId} {
+        allow get: if isValidId(scheduleId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'vehicles', 'view') && existing().userId == userId);
+        allow create: if isValidId(scheduleId) && ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'vehicles', 'add') && parentUserExists(userId))) &&
+          isValidVehicleServiceSchedule(incoming(), userId, scheduleId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(scheduleId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'edit')) &&
+          isValidVehicleServiceSchedule(incoming(), userId, scheduleId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'itemName', 'triggerMode', 'intervalKm', 'intervalDays',
+            'lastDoneDate', 'lastDoneOdometer', 'nextDueDate', 'nextDueOdometer',
+            'advanceKmAlerts', 'advanceDayAlerts', 'snoozedUntilDate', 'snoozedUntilOdometer',
+            'completedCount', 'lastCompletedAt', 'active', 'notes',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(scheduleId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'delete'));
+      }
+
+      match /vehicleDocuments/{docId} {
+        allow get: if isValidId(docId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'vehicles', 'view') && existing().userId == userId);
+        allow create: if isValidId(docId) && ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'vehicles', 'add') && parentUserExists(userId))) &&
+          isValidVehicleDocument(incoming(), userId, docId) && hasCreateTimestamps(userId);
+        allow update: if isValidId(docId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'edit')) &&
+          isValidVehicleDocument(incoming(), userId, docId) && hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'documentType', 'title', 'documentNumber', 'providerName',
+            'issueDate', 'expiryDate', 'feeAmount', 'paymentMethod', 'bankAccountId',
+            'recordAsExpense', 'linkedExpenseId', 'alertDaysBefore', 'fileUrl', 'fileName',
+            'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(docId) && (isOwner(userId) || canMemberSectionAction(userId, 'vehicles', 'delete'));
+      }
+
+      match /chittis/{chittiId} {
+        allow get: if isValidId(chittiId) && (isOwner(userId) || canMemberSectionAction(userId, 'chitti', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'chitti', 'view') && existing().userId == userId);
+        allow create: if isValidId(chittiId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberSectionAction(userId, 'chitti', 'add') && parentUserExists(userId))) &&
+          isValidChitti(incoming(), userId, chittiId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(chittiId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'chitti', 'edit')) &&
+          isValidChitti(incoming(), userId, chittiId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'setupType', 'totalPotAmount', 'monthlyInstallment', 'totalMonths',
+            'startDate', 'prizeTaken', 'prizeReceivedDate', 'actualCashReceived',
+            'prizeBankAccountId', 'currentBiddingType', 'status', 'paymentHistory',
+            'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(chittiId) && (isOwner(userId) || canMemberSectionAction(userId, 'chitti', 'delete'));
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isValidId(reminderId) && (isOwner(userId) || canMemberSectionAction(userId, 'calendar', 'view') || canMemberSectionAction(userId, 'expenses', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          ((canMemberSectionAction(userId, 'calendar', 'view') || canMemberSectionAction(userId, 'expenses', 'view')) && existing().userId == userId);
+        allow create: if isValidId(reminderId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || ((canMemberSectionAction(userId, 'calendar', 'add') || canMemberSectionAction(userId, 'expenses', 'add')) && parentUserExists(userId))) &&
+          isValidReminder(incoming(), userId, reminderId) &&
+          hasCreateTimestamps(userId);
+        allow update: if isValidId(reminderId) &&
+          (isOwner(userId) || canMemberSectionAction(userId, 'calendar', 'edit') || canMemberSectionAction(userId, 'expenses', 'edit')) &&
+          isValidReminder(incoming(), userId, reminderId) &&
+          hasImmutableUserAndCreated(userId) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'amount', 'dueDate', 'frequency', 'reminderDaysBefore',
+            'reminderTime', 'reminderMessage', 'status', 'paused', 'category',
+            'relatedType', 'relatedId', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(reminderId) && (isOwner(userId) || canMemberSectionAction(userId, 'calendar', 'delete') || canMemberSectionAction(userId, 'expenses', 'delete'));
+      }
+
+      match /attachments/{attachmentId} {
+        allow get: if isValidId(attachmentId) && (isOwner(userId) || isActiveWorkspaceMember(userId));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (isActiveWorkspaceMember(userId) && existing().userId == userId);
+        allow create: if isValidId(attachmentId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberAnyWriteSection(userId) && parentUserExists(userId))) &&
+          isValidAttachment(incoming(), userId, attachmentId) &&
+          hasCreateTimestamps(userId);
+        allow update: if false;
+        allow delete: if isValidId(attachmentId) && isOwner(userId);
+      }
+
+      match /backups/{backupId} {
+        allow get: if isValidId(backupId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(backupId) &&
+          isOwner(userId) &&
+          parentUserExists(userId) &&
+          isValidCloudBackup(incoming(), userId, backupId) &&
+          hasCreateTimestamps(userId);
+        allow update: if false;
+        allow delete: if isValidId(backupId) && isOwner(userId);
+
+        match /chunks/{chunkId} {
+          allow get: if isValidId(backupId) && isValidId(chunkId) && isOwner(userId);
+          allow list: if isValidId(backupId) && isOwner(userId) && existing().userId == request.auth.uid;
+          allow create: if isValidId(backupId) && isValidId(chunkId) &&
+            isOwner(userId) &&
+            parentUserExists(userId) &&
+            (
+              exists(/databases/$(database)/documents/users/$(userId)/backups/$(backupId)) ||
+              existsAfter(/databases/$(database)/documents/users/$(userId)/backups/$(backupId))
+            ) &&
+            isValidCloudBackupChunk(incoming(), userId, backupId, chunkId) &&
+            hasCreateTimestamps(userId);
+          allow update: if false;
+          allow delete: if isValidId(backupId) && isValidId(chunkId) && isOwner(userId);
+        }
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(logId) && (isOwner(userId) || canMemberSectionAction(userId, 'history', 'view'));
+        allow list: if (isOwner(userId) && existing().userId == request.auth.uid) ||
+          (canMemberSectionAction(userId, 'history', 'view') && existing().userId == userId);
+        allow create: if isValidId(logId) &&
+          ((isOwner(userId) && parentUserExists(userId)) || (canMemberAnyWriteSection(userId) && parentUserExists(userId))) &&
+          isValidAuditLog(incoming(), userId, logId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Isolated Workspace Admin cloud persistence (strictly gated by verified authorized Admin email + owner UID)
+    match /adminWorkspaces/{adminUid} {
+      allow list: if false;
+      allow get: if isAuthorizedAdmin(adminUid);
+      allow create: if isAuthorizedAdmin(adminUid) &&
+        isValidAdminWorkspace(incoming(), adminUid) &&
+        hasCreateTimestamps(adminUid);
+      allow update: if isAuthorizedAdmin(adminUid) &&
+        isValidAdminWorkspace(incoming(), adminUid) &&
+        hasImmutableUserAndCreated(adminUid) &&
+        incoming().role == existing().role &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'syncRevision', 'lastSyncedAt', 'schemaVersion', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      match /config/{docId} {
+        allow list: if false;
+        allow get: if isValidId(docId) &&
+          docId in ['credentials', 'userActivity'] &&
+          isAuthorizedAdmin(adminUid);
+        allow create: if isValidId(docId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          hasCreateTimestamps(adminUid) &&
+          (
+            (docId == 'credentials' && isValidAdminCredentials(incoming(), adminUid)) ||
+            (docId == 'userActivity' && isValidAdminUserActivity(incoming(), adminUid))
+          );
+        allow update: if isValidId(docId) &&
+          isAuthorizedAdmin(adminUid) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          (
+            (
+              docId == 'credentials' &&
+              isValidAdminCredentials(incoming(), adminUid) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'salt', 'passwordHash', 'securityQuestion', 'securityAnswerHash', 'updatedAt'
+              ])
+            ) ||
+            (
+              docId == 'userActivity' &&
+              isValidAdminUserActivity(incoming(), adminUid) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'storeJson', 'userCount', 'sessionCount', 'updatedAt'
+              ])
+            )
+          );
+        allow delete: if false;
+      }
+
+      match /finance/{docId} {
+        allow get: if isValidId(docId) && docId == 'settings' && isAuthorizedAdmin(adminUid);
+        allow list: if false;
+        allow create: if isValidId(docId) &&
+          docId == 'settings' &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidSettings(incoming(), adminUid) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(docId) &&
+          docId == 'settings' &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidSettings(incoming(), adminUid) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'appTitle', 'branding', 'modules', 'dashboardCards',
+            'moduleOrder', 'businessCategories', 'businessNames',
+            'deletedCategoryIds', 'workspaceMode', 'themeAccent', 'language',
+            'familyMembers', 'activeMemberName', 'categories',
+            'autoLockMinutes', 'currency', 'onboarding', 'aiCoachFeedback',
+            'vehicleSettings', 'appliedMutationIds', 'syncConflicts', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+
+      match /bankAccounts/{accountId} {
+        allow get: if isValidId(accountId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(accountId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidBankAccount(incoming(), adminUid, accountId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(accountId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidBankAccount(incoming(), adminUid, accountId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'accountType', 'accountSubtype', 'nickname', 'accountHolder',
+            'accountStatus', 'accountNumberMask', 'openingBalance',
+            'openingBalanceDate', 'currentBalance', 'allowOverdraft', 'lastReconciledAt',
+            'lastReconciledBalance', 'reconciliationHistory', 'notes',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(accountId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /bankTransfers/{transferId} {
+        allow get: if isValidId(transferId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(transferId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidBankTransfer(incoming(), adminUid, transferId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(transferId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidBankTransfer(incoming(), adminUid, transferId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'fromAccountId', 'toAccountId', 'amount', 'paymentMethod',
+            'notes', 'enteredBy', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(transferId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /rentalHouses/{houseId} {
+        allow get: if isValidId(houseId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(houseId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidRentalHouse(incoming(), adminUid, houseId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(houseId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidRentalHouse(incoming(), adminUid, houseId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'address', 'tenantName', 'tenantContact',
+            'monthlyRent', 'rentDueDate', 'rentStatus', 'rentPaymentDate',
+            'bescomAccountNumber', 'bescomAmount', 'bescomDueDate', 'bescomStatus',
+            'bescomPaymentDate', 'otherCharges', 'otherChargesNotes',
+            'monthlyRecords', 'notes', 'photos', 'paymentHistory',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(houseId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /rentLeaseEntries/{entryId} {
+        allow get: if isValidId(entryId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(entryId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidRentLeaseEntry(incoming(), adminUid, entryId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(entryId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidRentLeaseEntry(incoming(), adminUid, entryId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'entryType', 'propertyName', 'partyName', 'amount', 'date', 'monthKey',
+            'description', 'paymentMethod', 'bankAccountId', 'status', 'enteredBy',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(entryId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /incomes/{incomeId} {
+        allow get: if isValidId(incomeId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(incomeId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidIncome(incoming(), adminUid, incomeId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(incomeId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidIncome(incoming(), adminUid, incomeId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'amount', 'source', 'category', 'bankAccountId',
+            'paymentMethod', 'description', 'receivedBy', 'isRecurring',
+            'incomeStatus', 'notes', 'receiptUrl', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(incomeId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isValidId(expenseId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(expenseId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidExpense(incoming(), adminUid, expenseId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(expenseId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidExpense(incoming(), adminUid, expenseId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'categoryId', 'categoryName', 'subcategory', 'amount', 'bankAccountId',
+            'paymentMethod', 'expenseScope', 'payee', 'description', 'enteredBy',
+            'paymentStatus', 'dueDate', 'isRecurring', 'isFixed',
+            'receiptUrl', 'notes', 'visibility', 'ownerMemberId',
+            'vehicleId', 'vehicleSourceType', 'vehicleSourceId',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(expenseId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /businessRecords/{recordId} {
+        allow get: if isValidId(recordId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(recordId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidBusinessRecord(incoming(), adminUid, recordId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(recordId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidBusinessRecord(incoming(), adminUid, recordId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'date', 'businessId', 'businessName', 'entryType', 'transferDirection',
+            'sourceName', 'category', 'partyId', 'partyName', 'quantity', 'unitPrice', 'grossSales',
+            'otherIncome', 'platformCommission', 'advertisingExpenses',
+            'groceryDeductions', 'otherExpenses', 'customFields',
+            'netSettlement', 'actualBankReceived', 'pendingPayout',
+            'paymentStatus', 'paymentMethod', 'settlementDate', 'bankAccountId',
+            'notes', 'receiptUrl', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(recordId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /businessProfiles/{profileId} {
+        allow get: if isValidId(profileId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(profileId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidBusinessProfile(incoming(), adminUid, profileId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(profileId) && isAuthorizedAdmin(adminUid) &&
+          isValidBusinessProfile(incoming(), adminUid, profileId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'industryType', 'usesOnlineDeliveryPlatforms', 'defaultBankAccountId',
+            'customCategories', 'notes', 'active', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(profileId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /businessParties/{partyId} {
+        allow get: if isValidId(partyId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(partyId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidBusinessParty(incoming(), adminUid, partyId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(partyId) && isAuthorizedAdmin(adminUid) &&
+          isValidBusinessParty(incoming(), adminUid, partyId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessId', 'businessName', 'partyType', 'name', 'phone', 'openingBalance',
+            'balanceAmount', 'advanceBalance', 'dueDate', 'notes', 'history', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(partyId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /businessInventory/{itemId} {
+        allow get: if isValidId(itemId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(itemId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidBusinessInventory(incoming(), adminUid, itemId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(itemId) && isAuthorizedAdmin(adminUid) &&
+          isValidBusinessInventory(incoming(), adminUid, itemId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'businessId', 'businessName', 'itemName', 'unit', 'quantityOnHand',
+            'reorderLevel', 'unitCost', 'sellingPrice', 'notes', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(itemId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /savingsGoals/{goalId} {
+        allow get: if isValidId(goalId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(goalId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidSavingsGoal(incoming(), adminUid, goalId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(goalId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidSavingsGoal(incoming(), adminUid, goalId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'investmentType', 'goalCategory', 'linkedLoanId', 'goldGrams',
+            'targetAmount', 'currentAmount', 'startDate',
+            'targetDate', 'notes', 'bankAccountId', 'depositHistory',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(goalId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /loans/{loanId} {
+        allow get: if isValidId(loanId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(loanId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidLoan(incoming(), adminUid, loanId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(loanId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidLoan(incoming(), adminUid, loanId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'lender', 'originalAmount', 'interestRate', 'emiAmount',
+            'paymentDueDate', 'startDate', 'amountPaid', 'remainingBalance',
+            'notes', 'bankAccountId', 'paymentHistory', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(loanId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /moneyGiven/{recordId} {
+        allow get: if isValidId(recordId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(recordId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidMoneyGiven(incoming(), adminUid, recordId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(recordId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidMoneyGiven(incoming(), adminUid, recordId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'direction', 'personName', 'contact', 'amountGiven', 'dateGiven',
+            'expectedReturnDate', 'amountReturned', 'remainingAmount',
+            'status', 'linkedAccountId', 'affectAccountOnCreate', 'splitDetails',
+            'notes', 'returnHistory', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(recordId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /creditCards/{cardId} {
+        allow get: if isValidId(cardId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(cardId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidCreditCard(incoming(), adminUid, cardId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(cardId) && isAuthorizedAdmin(adminUid) &&
+          isValidCreditCard(incoming(), adminUid, cardId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'cardName', 'issuerBank', 'last4', 'creditLimit', 'currentOutstanding',
+            'billingCycleDay', 'paymentDueDay', 'rewardPoints', 'defaultBankAccountId',
+            'status', 'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(cardId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /creditCardTransactions/{txId} {
+        allow get: if isValidId(txId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(txId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidCreditCardTx(incoming(), adminUid, txId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(txId) && isAuthorizedAdmin(adminUid) &&
+          isValidCreditCardTx(incoming(), adminUid, txId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'cardId', 'date', 'amount', 'categoryId', 'categoryName', 'merchant',
+            'description', 'isEmi', 'emiMonths', 'notes', 'visibility', 'ownerMemberId',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(txId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /creditCardPayments/{paymentId} {
+        allow get: if isValidId(paymentId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(paymentId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidCreditCardPayment(incoming(), adminUid, paymentId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(paymentId) && isAuthorizedAdmin(adminUid) &&
+          isValidCreditCardPayment(incoming(), adminUid, paymentId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'cardId', 'date', 'amount', 'bankAccountId', 'paymentMethod', 'notes',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(paymentId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /budgets/{budgetId} {
+        allow get: if isValidId(budgetId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(budgetId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidBudget(incoming(), adminUid, budgetId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(budgetId) && isAuthorizedAdmin(adminUid) &&
+          isValidBudget(incoming(), adminUid, budgetId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'monthKey', 'categoryId', 'categoryName', 'limitAmount', 'alertThresholdPercent',
+            'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(budgetId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /vehicles/{vehicleId} {
+        allow get: if isValidId(vehicleId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(vehicleId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidVehicle(incoming(), adminUid, vehicleId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(vehicleId) && isAuthorizedAdmin(adminUid) &&
+          isValidVehicle(incoming(), adminUid, vehicleId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'vehicleType', 'registrationNumber', 'brand', 'model', 'purchaseDate',
+            'purchasePrice', 'fuelType', 'initialOdometer', 'currentOdometer', 'photoUrl',
+            'notes', 'status', 'saleDate', 'salePrice', 'buyerName', 'resaleNotes',
+            'odometerAdjustments', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(vehicleId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /vehicleTrips/{tripId} {
+        allow get: if isValidId(tripId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(tripId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidVehicleTrip(incoming(), adminUid, tripId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(tripId) && isAuthorizedAdmin(adminUid) &&
+          isValidVehicleTrip(incoming(), adminUid, tripId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'date', 'entryMethod', 'startOdometer', 'endOdometer', 'distanceKm',
+            'purpose', 'odometerPhotoUrl', 'gpsDurationMinutes', 'gpsStartLat', 'gpsStartLng',
+            'gpsEndLat', 'gpsEndLng', 'gpsRouteSummary', 'notes', 'visibility', 'ownerMemberId',
+            'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(tripId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /vehicleFuelLogs/{fuelId} {
+        allow get: if isValidId(fuelId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(fuelId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidVehicleFuelLog(incoming(), adminUid, fuelId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(fuelId) && isAuthorizedAdmin(adminUid) &&
+          isValidVehicleFuelLog(incoming(), adminUid, fuelId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'date', 'time', 'odometer', 'fuelType', 'quantity', 'pricePerUnit',
+            'totalAmount', 'stationName', 'stationLocation', 'paymentMethod', 'bankAccountId',
+            'isFullTank', 'receiptUrl', 'notes', 'recordAsExpense', 'linkedExpenseId',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(fuelId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /vehicleMaintenanceLogs/{maintId} {
+        allow get: if isValidId(maintId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(maintId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidVehicleMaintenanceLog(incoming(), adminUid, maintId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(maintId) && isAuthorizedAdmin(adminUid) &&
+          isValidVehicleMaintenanceLog(incoming(), adminUid, maintId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'date', 'odometer', 'logKind', 'categories', 'jobs', 'partsCost',
+            'labourCost', 'additionalCharges', 'totalCost', 'workshopName', 'mechanicName',
+            'emergencyType', 'componentType', 'componentBrand', 'componentSpec', 'installDate',
+            'installOdometer', 'replaceDate', 'replaceOdometer', 'nextServiceDate',
+            'nextServiceOdometer', 'billUrl', 'paymentMethod', 'bankAccountId',
+            'recordAsExpense', 'linkedExpenseId', 'completedScheduleIds', 'notes',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(maintId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /vehicleServiceSchedules/{scheduleId} {
+        allow get: if isValidId(scheduleId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(scheduleId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidVehicleServiceSchedule(incoming(), adminUid, scheduleId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(scheduleId) && isAuthorizedAdmin(adminUid) &&
+          isValidVehicleServiceSchedule(incoming(), adminUid, scheduleId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'itemName', 'triggerMode', 'intervalKm', 'intervalDays',
+            'lastDoneDate', 'lastDoneOdometer', 'nextDueDate', 'nextDueOdometer',
+            'advanceKmAlerts', 'advanceDayAlerts', 'snoozedUntilDate', 'snoozedUntilOdometer',
+            'completedCount', 'lastCompletedAt', 'active', 'notes',
+            'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(scheduleId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /vehicleDocuments/{docId} {
+        allow get: if isValidId(docId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(docId) && isAuthorizedAdmin(adminUid) && parentAdminExists(adminUid) &&
+          isValidVehicleDocument(incoming(), adminUid, docId) && hasCreateTimestamps(adminUid);
+        allow update: if isValidId(docId) && isAuthorizedAdmin(adminUid) &&
+          isValidVehicleDocument(incoming(), adminUid, docId) && hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'vehicleId', 'documentType', 'title', 'documentNumber', 'providerName',
+            'issueDate', 'expiryDate', 'feeAmount', 'paymentMethod', 'bankAccountId',
+            'recordAsExpense', 'linkedExpenseId', 'alertDaysBefore', 'fileUrl', 'fileName',
+            'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(docId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /chittis/{chittiId} {
+        allow get: if isValidId(chittiId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(chittiId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidChitti(incoming(), adminUid, chittiId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(chittiId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidChitti(incoming(), adminUid, chittiId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'setupType', 'totalPotAmount', 'monthlyInstallment', 'totalMonths',
+            'startDate', 'prizeTaken', 'prizeReceivedDate', 'actualCashReceived',
+            'prizeBankAccountId', 'currentBiddingType', 'status', 'paymentHistory',
+            'notes', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(chittiId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /reminders/{reminderId} {
+        allow get: if isValidId(reminderId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(reminderId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidReminder(incoming(), adminUid, reminderId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(reminderId) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidReminder(incoming(), adminUid, reminderId) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'amount', 'dueDate', 'frequency', 'reminderDaysBefore',
+            'reminderTime', 'reminderMessage', 'status', 'paused', 'category',
+            'relatedType', 'relatedId', 'visibility', 'ownerMemberId', 'clientUpdatedAt', 'updatedAt'
+          ]);
+        allow delete: if isValidId(reminderId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /attachments/{attachmentId} {
+        allow get: if isValidId(attachmentId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(attachmentId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidAdminAttachment(incoming(), adminUid, attachmentId) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if false;
+        allow delete: if isValidId(attachmentId) && isAuthorizedAdmin(adminUid);
+      }
+
+      match /auditLogs/{logId} {
+        allow get: if isValidId(logId) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(logId) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidAuditLog(incoming(), adminUid, logId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      match /activityArchive/{monthKey} {
+        allow get: if isValidId(monthKey) && isAuthorizedAdmin(adminUid);
+        allow list: if isAuthorizedAdmin(adminUid) && existing().userId == request.auth.uid;
+        allow create: if isValidId(monthKey) &&
+          isAuthorizedAdmin(adminUid) &&
+          parentAdminExists(adminUid) &&
+          isValidAdminActivityArchive(incoming(), adminUid, monthKey) &&
+          hasCreateTimestamps(adminUid);
+        allow update: if isValidId(monthKey) &&
+          isAuthorizedAdmin(adminUid) &&
+          isValidAdminActivityArchive(incoming(), adminUid, monthKey) &&
+          hasImmutableUserAndCreated(adminUid) &&
+          incoming().monthKey == existing().monthKey &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'storeJson', 'sessionCount', 'updatedAt'
+          ]);
+        allow delete: if false;
+      }
+    }
+
+    // Isolated permanent user login & session tracking (zero financial fields)
+    // Owners can write/read ONLY their own sessions; Workspace Admin email can read/list across users
+    match /userActivitySessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (
+        isAuthorizedAdminEmail() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      allow list: if isAuthorizedAdminEmail() ||
+        (isSignedIn() && existing().userId == request.auth.uid);
+      allow create: if isValidId(sessionId) &&
+        isSignedIn() &&
+        isValidUserActivitySession(incoming(), request.auth.uid, sessionId) &&
+        hasCreateTimestamps(request.auth.uid);
+      allow update: if isValidId(sessionId) &&
+        isSignedIn() &&
+        existing().userId == request.auth.uid &&
+        isValidUserActivitySession(incoming(), request.auth.uid, sessionId) &&
+        hasImmutableUserAndCreated(request.auth.uid) &&
+        incoming().sessionId == existing().sessionId &&
+        incoming().loginAt == existing().loginAt &&
+        incoming().loginDateIST == existing().loginDateIST &&
+        incoming().loginMethod == existing().loginMethod &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'userName', 'email', 'logoutAt', 'lastHeartbeatAt', 'activeSeconds',
+          'durationSource', 'status', 'closeReason', 'deviceId', 'deviceLabel',
+          'browserName', 'osName', 'deviceType', 'activeIntervals', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Family Workspace Invitations (readable by owner or verified email recipient only)
+    match /familyInvites/{inviteId} {
+      allow get: if isValidId(inviteId) && isSignedIn() && (
+        existing().userId == request.auth.uid ||
+        (request.auth.token.email_verified == true &&
+         existing().invitedEmailLower == request.auth.token.email.lower())
+      );
+      allow list: if (isSignedIn() && existing().userId == request.auth.uid) ||
+        (isSignedIn() && request.auth.token.email_verified == true &&
+         existing().invitedEmailLower == request.auth.token.email.lower());
+      allow create: if isValidId(inviteId) &&
+        isSignedIn() &&
+        isValidWorkspaceInvite(incoming(), inviteId) &&
+        hasCreateTimestamps(incoming().ownerUid) &&
+        (isOwner(incoming().ownerUid) || canMemberSectionAction(incoming().ownerUid, 'settings', 'manageAccess'));
+      allow update: if isValidId(inviteId) &&
+        isSignedIn() &&
+        isValidWorkspaceInvite(incoming(), inviteId) &&
+        hasImmutableUserAndCreated(existing().ownerUid) &&
+        incoming().id == existing().id &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().invitedEmail == existing().invitedEmail &&
+        incoming().invitedEmailLower == existing().invitedEmailLower &&
+        incoming().role == existing().role &&
+        incoming().permissions == existing().permissions &&
+        incoming().expiresAt == existing().expiresAt &&
+        incoming().clientCreatedAt == existing().clientCreatedAt && (
+          (
+            (isOwner(existing().ownerUid) || canMemberSectionAction(existing().ownerUid, 'settings', 'manageAccess')) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'revokedAt', 'clientUpdatedAt', 'updatedAt'])
+          ) ||
+          (
+            request.auth.token.email_verified == true &&
+            existing().invitedEmailLower == request.auth.token.email.lower() &&
+            existing().status == 'pending' &&
+            incoming().status == 'accepted' &&
+            incoming().acceptedByUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'acceptedByUid', 'acceptedAt', 'clientUpdatedAt', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(inviteId) && isSignedIn() &&
+        (isOwner(existing().ownerUid) || canMemberSectionAction(existing().ownerUid, 'settings', 'manageAccess'));
+    }
+
+    // Per-user active workspace switcher link (strictly private to uid)
+    match /userWorkspaceLinks/{uid} {
+      allow list: if false;
+      allow get: if isValidId(uid) && isOwner(uid);
+      allow create: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidUserWorkspaceLink(incoming(), uid) &&
+        hasCreateTimestamps(uid);
+      allow update: if isValidId(uid) &&
+        isOwner(uid) &&
+        isValidUserWorkspaceLink(incoming(), uid) &&
+        hasImmutableUserAndCreated(uid) &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'activeWorkspaceOwnerUid', 'workspaceName', 'role', 'clientUpdatedAt', 'updatedAt'
+        ]);
+      allow delete: if isValidId(uid) && isOwner(uid);
+    }
+  }
+}
