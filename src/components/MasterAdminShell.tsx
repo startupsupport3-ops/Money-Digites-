@@ -6,6 +6,7 @@ import {
   Image as ImageIcon,
   LogOut,
   ShieldCheck,
+  Volume2,
   WifiOff,
   X,
 } from 'lucide-react';
@@ -14,8 +15,9 @@ import { BrandLogo } from './BrandLogo';
 import { AuroraBackground } from './AuroraBackground';
 import { UserLoginActivityPanel } from './UserLoginActivityPanel';
 import { BrandingSettingsPanel } from './BrandingSettingsPanel';
+import { NotificationSoundSettingsPanel } from './NotificationSoundSettingsPanel';
 
-type MasterAdminSection = 'monitoring' | 'branding';
+type MasterAdminSection = 'monitoring' | 'branding' | 'sounds';
 
 /**
  * Isolated Pearl Aurora Emerald Luxury shell for the Master Admin Customer Monitoring & Branding Portal.
@@ -133,6 +135,19 @@ export const MasterAdminShell: React.FC = () => {
               <ImageIcon className="w-3.5 h-3.5" />
               <span>Logo &amp; Branding Settings</span>
             </button>
+            <button
+              type="button"
+              data-testid="master-admin-tab-sounds"
+              onClick={() => setActiveSection('sounds')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                activeSection === 'sounds'
+                  ? 'bg-white text-[#064E3B] shadow-xs border border-[#D4AF37]/60'
+                  : 'text-teal-100 hover:bg-white/15'
+              }`}
+            >
+              <Volume2 className="w-3.5 h-3.5" />
+              <span>Notification Sound Settings</span>
+            </button>
           </div>
         </div>
       </header>
@@ -141,9 +156,13 @@ export const MasterAdminShell: React.FC = () => {
       <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6">
         {activeSection === 'monitoring' ? (
           <UserLoginActivityPanel isMasterAdminView />
-        ) : (
+        ) : activeSection === 'branding' ? (
           <section data-testid="master-admin-branding-section" className="space-y-4">
             <BrandingSettingsPanel />
+          </section>
+        ) : (
+          <section data-testid="master-admin-sounds-section" className="space-y-4">
+            <NotificationSoundSettingsPanel />
           </section>
         )}
       </main>

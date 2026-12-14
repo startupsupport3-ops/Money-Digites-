@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import { useBackOverlay } from '../context/BackNavigationContext';
+import { BrandLogo } from './BrandLogo';
 import { translate } from '../utils/i18n';
 import {
   LayoutDashboard,
@@ -75,6 +76,7 @@ export const Navigation: React.FC<NavigationProps> = ({
   const {
     db,
     branding,
+    cachedLogoDataUrl,
     accountMode,
     isAdmin,
     pendingRemindersCount,
@@ -493,9 +495,17 @@ export const Navigation: React.FC<NavigationProps> = ({
         </div>
 
         {/* Desktop Footer Branding */}
-        <div className="mt-auto pt-6 border-t border-[#E5E7EB] dark:border-emerald-800/45 text-xs text-slate-500 dark:text-emerald-300 space-y-1">
-          <p className="font-bold text-[#064E3B] dark:text-emerald-200 truncate">{branding.appName}</p>
-          <p className="break-words text-[11px]">{branding.footerText || 'Powered by TM Digital'}</p>
+        <div className="mt-auto pt-6 border-t border-[#E5E7EB] dark:border-emerald-800/45 text-xs text-slate-500 dark:text-emerald-300 flex items-center gap-2.5">
+          <BrandLogo
+            logoUrl={branding.logoUrl}
+            cachedLogoDataUrl={cachedLogoDataUrl}
+            appName={branding.appName}
+            sizeClassName="w-8 h-8"
+          />
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-bold text-[#064E3B] dark:text-emerald-200 truncate">{branding.appName}</p>
+            <p className="break-words text-[11px] leading-tight">{branding.footerText || 'Powered by TM Digital'}</p>
+          </div>
         </div>
       </aside>
 
@@ -575,15 +585,23 @@ export const Navigation: React.FC<NavigationProps> = ({
             className="aurora-glass-card rounded-t-3xl border-t border-[#E5E7EB] dark:border-emerald-800/60 max-h-[82vh] overflow-y-auto p-5 shadow-2xl animate-modal-enter"
           >
             <div className="flex items-center justify-between pb-3 border-b border-[#E5E7EB] dark:border-emerald-800/50 mb-4">
-              <div>
-                <h3 className="text-base font-extrabold font-display text-[#064E3B] dark:text-emerald-100">
-                  {language === 'en'
-                    ? 'More & Settings'
-                    : `${translate(language, 'nav.more', 'More')} & ${translate(language, 'nav.settings', 'Settings')}`}
-                </h3>
-                <p className="text-[11px] text-slate-500 dark:text-emerald-300/75">
-                  Access all financial modules &amp; workspace controls
-                </p>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <BrandLogo
+                  logoUrl={branding.logoUrl}
+                  cachedLogoDataUrl={cachedLogoDataUrl}
+                  appName={branding.appName}
+                  sizeClassName="w-9 h-9"
+                />
+                <div className="min-w-0">
+                  <h3 className="text-base font-extrabold font-display text-[#064E3B] dark:text-emerald-100 truncate">
+                    {language === 'en'
+                      ? 'More & Settings'
+                      : `${translate(language, 'nav.more', 'More')} & ${translate(language, 'nav.settings', 'Settings')}`}
+                  </h3>
+                  <p className="text-[11px] text-slate-500 dark:text-emerald-300/75 truncate">
+                    {branding.appName} • {branding.headerText || 'Powered by TM Digital'}
+                  </p>
+                </div>
               </div>
               <button
                 type="button"

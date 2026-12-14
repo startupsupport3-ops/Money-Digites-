@@ -14,6 +14,14 @@ import {
   validateLogoFileMeta,
   sanitizeSvgContent,
 } from './src/utils/branding';
+import {
+  DEFAULT_NOTIFICATION_SOUND,
+  DEFAULT_SOUND_ID,
+  isValidMp3Buffer,
+  mergeNotificationSoundWithDefaults,
+  sanitizeSoundDisplayName,
+  validateMp3FileMeta,
+} from './src/utils/notificationSound';
 import { getISTDateString, getISTTimestamp } from './src/utils/dateIST';
 import {
   applyMutationToDb,
@@ -125,6 +133,7 @@ const DATA_DIR = process.env.DATA_DIR
   : path.join(__dirname, 'data');
 const UPLOADS_DIR = path.join(DATA_DIR, 'uploads');
 const BRANDING_UPLOADS_DIR = path.join(UPLOADS_DIR, 'branding');
+const SOUNDS_UPLOADS_DIR = path.join(UPLOADS_DIR, 'sounds');
 const BACKUPS_DIR = path.join(DATA_DIR, 'backups');
 const DB_FILE = path.join(DATA_DIR, 'family_finance.json');
 const SESSIONS_FILE = path.join(DATA_DIR, 'admin_sessions.json');
@@ -134,6 +143,7 @@ const SYNC_SECRET_FILE = path.join(DATA_DIR, 'sync_secret.key');
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 if (!fs.existsSync(BRANDING_UPLOADS_DIR)) fs.mkdirSync(BRANDING_UPLOADS_DIR, { recursive: true });
+if (!fs.existsSync(SOUNDS_UPLOADS_DIR)) fs.mkdirSync(SOUNDS_UPLOADS_DIR, { recursive: true });
 if (!fs.existsSync(BACKUPS_DIR)) fs.mkdirSync(BACKUPS_DIR, { recursive: true });
 
 // Password hashing helper using Node crypto scrypt
@@ -271,6 +281,7 @@ function createDefaultDatabase(): FamilyFinanceDB {
   const defaultSettings: AdminSettings = {
     appTitle: DEFAULT_BRANDING.appName,
     branding: { ...DEFAULT_BRANDING },
+    notificationSound: { ...DEFAULT_NOTIFICATION_SOUND, uploadedSounds: [] },
     modules: {
       credits: true,
       business: true,
@@ -907,6 +918,9 @@ function loadDatabase(): FamilyFinanceDB {
         parsed.settings?.branding,
         parsed.settings?.appTitle
       );
+      mergedSettings.notificationSound = mergeNotificationSoundWithDefaults(
+        parsed.settings?.notificationSound
+      );
       mergedSettings.appTitle = mergedSettings.branding.appName;
       dbLoadedFromExistingDisk = true;
       return ensureDbMigrations({
@@ -1073,6 +1087,7 @@ async function startServer() {
     const safe: AdminSettings = {
       ...db.settings,
       branding: mergeBrandingWithDefaults(db.settings.branding, db.settings.appTitle),
+      notificationSound: mergeNotificationSoundWithDefaults(db.settings.notificationSound),
     };
     delete safe.passwordHash;
     delete safe.salt;
@@ -1153,12 +1168,19 @@ async function startServer() {
     res.json({ ok: true, status: 'healthy', timestamp: getISTTimestamp() });
   });
 
-  // Public non-sensitive branding endpoint for unauthenticated sign-in screen
+  // Public non-sensitive branding & active notification sound endpoint for sign-in and workspace init
   app.get('/api/public/branding', (_req: Request, res: Response) => {
     const branding = mergeBrandingWithDefaults(db.settings.branding, db.settings.appTitle);
+    const fullSound = mergeNotificationSoundWithDefaults(db.settings.notificationSound);
     res.setHeader('Cache-Control', 'no-store');
     res.json({
       branding,
+      notificationSound: {
+        activeSoundId: fullSound.activeSoundId,
+        activeSoundUrl: fullSound.activeSoundUrl,
+        activeSoundName: fullSound.activeSoundName,
+        updatedAt: fullSound.updatedAt,
+      },
       securityQuestion: db.settings.securityQuestion || 'What is your family security keyword?',
       authRequired: true,
     });
@@ -1176,6 +1198,21 @@ async function startServer() {
       next();
     },
     express.static(BRANDING_UPLOADS_DIR, { maxAge: '7d' })
+  );
+
+  // Public static serving ONLY for Master Admin configured MP3 notification sounds
+  app.use(
+    '/api/uploads/sounds',
+    (req: Request, res: Response, next: NextFunction) => {
+      if (!req.path.toLowerCase().endsWith('.mp3')) {
+        return res.status(404).end();
+      }
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Content-Type', 'audio/mpeg');
+      next();
+    },
+    express.static(SOUNDS_UPLOADS_DIR, { maxAge: '7d' })
   );
 
   // Serve private uploaded photos & documents ONLY to authenticated Admin sessions
@@ -1523,6 +1560,181 @@ async function startServer() {
     db.lastUpdatedAt = getISTTimestamp();
     saveDatabase(db, 'Branding settings reset to default');
     res.json({ success: true, branding: resetBranding, settings: getSafeSettings() });
+  });
+
+  // --- MASTER ADMIN NOTIFICATION SOUND SETTINGS (MP3 UPLOAD, SELECT, PREVIEW & SAVE) ---
+
+  app.get('/api/admin/notification-sound', requireAdmin, (_req: Request, res: Response) => {
+    const notificationSound = mergeNotificationSoundWithDefaults(db.settings.notificationSound);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.json({ success: true, notificationSound });
+  });
+
+  app.post('/api/admin/notification-sound/upload', requireAdmin, (req: Request, res: Response) => {
+    try {
+      const { dataUrl, filename } = req.body || {};
+      if (!dataUrl || typeof dataUrl !== 'string') {
+        return res.status(400).json({ error: 'No MP3 audio data provided.' });
+      }
+
+      const matches = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+      if (!matches || matches.length !== 3) {
+        return res.status(400).json({ error: 'Invalid audio file format. Upload an MP3 file.' });
+      }
+
+      const mimeType = matches[1].toLowerCase().trim();
+      const base64Data = matches[2];
+      const buffer = Buffer.from(base64Data, 'base64');
+      const originalName = typeof filename === 'string' && filename.trim() ? filename.trim() : 'notification.mp3';
+
+      const metaCheck = validateMp3FileMeta(mimeType, originalName, buffer.length);
+      if (!metaCheck.valid) {
+        return res.status(400).json({ error: metaCheck.error });
+      }
+
+      if (!isValidMp3Buffer(buffer)) {
+        return res.status(400).json({ error: 'Invalid MP3 audio header. Please upload a valid .mp3 file.' });
+      }
+
+      const safeFilename = `notif_sound_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.mp3`;
+      const soundsRoot = path.resolve(SOUNDS_UPLOADS_DIR);
+      const filePath = path.resolve(soundsRoot, safeFilename);
+      if (!filePath.startsWith(soundsRoot + path.sep)) {
+        return res.status(400).json({ error: 'Invalid sound upload target path.' });
+      }
+      fs.writeFileSync(filePath, buffer);
+
+      const current = mergeNotificationSoundWithDefaults(db.settings.notificationSound);
+      const newSound = {
+        id: `sound_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+        name: sanitizeSoundDisplayName(originalName),
+        url: `/api/uploads/sounds/${safeFilename}`,
+        sizeBytes: buffer.length,
+        uploadedAt: new Date().toISOString(),
+      };
+
+      const nextNotificationSound = mergeNotificationSoundWithDefaults({
+        ...current,
+        uploadedSounds: [newSound, ...current.uploadedSounds].slice(0, 20),
+        updatedAt: new Date().toISOString(),
+      });
+
+      db.settings = {
+        ...db.settings,
+        notificationSound: nextNotificationSound,
+        passwordHash: db.settings.passwordHash,
+        salt: db.settings.salt,
+        securityAnswerHash: db.settings.securityAnswerHash,
+      };
+      db.syncRevision = (db.syncRevision || 1) + 1;
+      db.lastUpdatedAt = getISTTimestamp();
+      saveDatabase(db, `Uploaded notification MP3: ${newSound.name}`);
+
+      res.json({
+        success: true,
+        sound: newSound,
+        notificationSound: nextNotificationSound,
+        settings: getSafeSettings(),
+      });
+    } catch (err) {
+      console.error('Notification MP3 upload error:', err);
+      res.status(500).json({ error: 'Failed to store uploaded MP3 notification sound' });
+    }
+  });
+
+  app.post('/api/admin/notification-sound', requireAdmin, (req: Request, res: Response) => {
+    const requestedId =
+      typeof req.body?.activeSoundId === 'string' ? req.body.activeSoundId.trim() : '';
+    if (!requestedId) {
+      return res.status(400).json({ error: 'activeSoundId is required' });
+    }
+
+    const current = mergeNotificationSoundWithDefaults(db.settings.notificationSound);
+    let nextSound = {
+      ...current,
+      updatedAt: new Date().toISOString(),
+    };
+
+    if (requestedId === DEFAULT_SOUND_ID) {
+      nextSound = {
+        ...current,
+        activeSoundId: DEFAULT_SOUND_ID,
+        activeSoundUrl: null,
+        activeSoundName: DEFAULT_NOTIFICATION_SOUND.activeSoundName,
+        updatedAt: new Date().toISOString(),
+      };
+    } else {
+      const matched = current.uploadedSounds.find((s) => s.id === requestedId);
+      if (!matched) {
+        return res.status(404).json({ error: 'Selected notification sound not found.' });
+      }
+      nextSound = {
+        ...current,
+        activeSoundId: matched.id,
+        activeSoundUrl: matched.url,
+        activeSoundName: matched.name,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    db.settings = {
+      ...db.settings,
+      notificationSound: nextSound,
+      passwordHash: db.settings.passwordHash,
+      salt: db.settings.salt,
+      securityAnswerHash: db.settings.securityAnswerHash,
+    };
+    db.syncRevision = (db.syncRevision || 1) + 1;
+    db.lastUpdatedAt = getISTTimestamp();
+    saveDatabase(db, `Notification sound updated to: ${nextSound.activeSoundName}`);
+    res.json({ success: true, notificationSound: nextSound, settings: getSafeSettings() });
+  });
+
+  app.delete('/api/admin/notification-sound/:id', requireAdmin, (req: Request, res: Response) => {
+    const targetId = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    if (!targetId || targetId === DEFAULT_SOUND_ID) {
+      return res.status(400).json({ error: 'Cannot delete built-in default notification chime.' });
+    }
+
+    const current = mergeNotificationSoundWithDefaults(db.settings.notificationSound);
+    const target = current.uploadedSounds.find((s) => s.id === targetId);
+    if (!target) {
+      return res.status(404).json({ error: 'Notification sound not found.' });
+    }
+
+    const filename = target.url.split('/').pop() || '';
+    if (filename) {
+      const soundsRoot = path.resolve(SOUNDS_UPLOADS_DIR);
+      const filePath = path.resolve(soundsRoot, filename);
+      if (filePath.startsWith(soundsRoot + path.sep) && fs.existsSync(filePath)) {
+        try {
+          fs.unlinkSync(filePath);
+        } catch {
+          // Ignore non-fatal file cleanup issue
+        }
+      }
+    }
+
+    const remaining = current.uploadedSounds.filter((s) => s.id !== targetId);
+    const nextSound = mergeNotificationSoundWithDefaults({
+      ...current,
+      activeSoundId: current.activeSoundId === targetId ? DEFAULT_SOUND_ID : current.activeSoundId,
+      uploadedSounds: remaining,
+      updatedAt: new Date().toISOString(),
+    });
+
+    db.settings = {
+      ...db.settings,
+      notificationSound: nextSound,
+      passwordHash: db.settings.passwordHash,
+      salt: db.settings.salt,
+      securityAnswerHash: db.settings.securityAnswerHash,
+    };
+    db.syncRevision = (db.syncRevision || 1) + 1;
+    db.lastUpdatedAt = getISTTimestamp();
+    saveDatabase(db, `Deleted notification MP3: ${target.name}`);
+
+    res.json({ success: true, notificationSound: nextSound, settings: getSafeSettings() });
   });
 
   // Server-side in-memory Undo Stack (last 10 pre-mutation snapshots; credentials stripped)

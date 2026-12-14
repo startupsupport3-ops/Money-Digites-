@@ -125,7 +125,7 @@ export const CalendarDateModal: React.FC<CalendarDateModalProps> = ({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/45 p-3 sm:p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[110] flex items-start justify-center bg-slate-950/60 p-3 pt-4 sm:p-5 sm:pt-10 backdrop-blur-xs overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Calendar date picker"
@@ -136,7 +136,8 @@ export const CalendarDateModal: React.FC<CalendarDateModalProps> = ({
     >
       <div
         data-testid="calendar-modal-dialog"
-        className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0D201A] shadow-2xl border border-slate-200 dark:border-emerald-800/60 overflow-hidden flex flex-col max-h-[calc(100dvh-1.5rem)]"
+        className="w-full max-w-sm rounded-2xl bg-white dark:bg-[#0D201A] shadow-2xl border border-slate-200 dark:border-emerald-800/60 overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] animate-modal-enter"
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="shrink-0 px-4 py-3 border-b border-slate-100 dark:border-emerald-800/50 bg-slate-50 dark:bg-[#091813] flex items-center justify-between gap-2">

@@ -339,8 +339,8 @@ test('Dashboard and Header date picker icons open a portaled viewport-bounded ca
   );
   assert.ok(calendarModal.includes("from 'react-dom'"));
   assert.ok(calendarModal.includes('createPortal(modalContent, document.body)'));
-  assert.ok(calendarModal.includes('fixed inset-0 z-[100]'));
-  assert.ok(calendarModal.includes('max-h-[calc(100dvh-1.5rem)]'));
+  assert.ok(calendarModal.includes('fixed inset-0 z-[110] flex items-start'));
+  assert.ok(calendarModal.includes('max-h-[calc(100dvh-2rem)]'));
 
   const headerTsx = fs.readFileSync(
     path.join(rootDir, 'src', 'components', 'Header.tsx'),

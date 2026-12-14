@@ -62,18 +62,18 @@
         animation: tmBootFade 260ms ease-out both;
       }
       .tm-boot-icon-wrap {
-        width: 72px;
-        height: 72px;
-        border-radius: 20px;
-        padding: 4px;
-        background: rgba(255, 255, 255, 0.92);
-        border: 1px solid rgba(212, 175, 55, 0.45);
+        width: 82px;
+        height: 82px;
+        border-radius: 9999px;
+        padding: 3px;
+        background: rgba(255, 255, 255, 0.55);
+        border: 1px solid rgba(4, 120, 87, 0.18);
         box-shadow: 0 18px 40px -14px rgba(4, 120, 87, 0.28);
         margin-bottom: 18px;
       }
       html.dark .tm-boot-icon-wrap {
-        background: rgba(15, 36, 29, 0.95);
-        border-color: rgba(212, 175, 55, 0.4);
+        background: rgba(15, 36, 29, 0.65);
+        border-color: rgba(212, 175, 55, 0.35);
       }
       .tm-boot-title {
         margin: 0;
@@ -152,31 +152,15 @@
       <div id="tm-boot-splash" role="status" aria-label="TM Cashbook is starting">
         <div class="tm-boot-card">
           <div class="tm-boot-icon-wrap">
-            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
-              <defs>
-                <linearGradient id="bootBg" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#053E2F" />
-                  <stop offset="55%" stop-color="#047857" />
-                  <stop offset="100%" stop-color="#0D9488" />
-                </linearGradient>
-                <linearGradient id="bootGold" x1="0%" y1="0%" x2="100%" y2="100%">
-                  <stop offset="0%" stop-color="#FEF08A" />
-                  <stop offset="50%" stop-color="#FBBF24" />
-                  <stop offset="100%" stop-color="#C89B2B" />
-                </linearGradient>
-              </defs>
-              <rect width="64" height="64" rx="15" fill="url(#bootBg)" />
-              <rect x="13" y="11" width="38" height="42" rx="6" fill="#FAF8F3" />
-              <path d="M19 11H22.5V53H19C15.686 53 13 50.314 13 47V17C13 13.686 15.686 11 19 11Z" fill="#064E3B" />
-              <rect x="22" y="11" width="1.5" height="42" fill="url(#bootGold)" />
-              <path d="M40.5 11H45.5V20.5L43 18.2L40.5 20.5V11Z" fill="url(#bootGold)" />
-              <path d="M26 22.5H35.2V25.6H32.1V36.5H29.1V25.6H26V22.5Z" fill="#064E3B" />
-              <path d="M36.6 36.5V22.5H39.8L42.3 28.8L44.8 22.5H48V36.5H45.1V28.3L43 33.4H41.6L39.5 28.3V36.5H36.6Z" fill="#064E3B" />
-              <rect x="26" y="40.5" width="21" height="2" rx="1" fill="#047857" fill-opacity="0.3" />
-              <rect x="26" y="44.8" width="14" height="2" rx="1" fill="url(#bootGold)" />
-              <circle cx="48" cy="46.5" r="7.5" fill="url(#bootGold)" stroke="#064E3B" stroke-width="1.4" />
-              <path d="M45.3 43.2H50.7V44.4H48.7C49.6 44.7 50.1 45.4 50.1 46.3C50.1 47.4 49.2 48.2 47.8 48.4L50 50.3H48.2L45.7 48.2V47.1H47.3C48.1 47.1 48.6 46.7 48.6 46.1C48.6 45.5 48.1 45.1 47.3 45.1H45.3V43.2Z" fill="#064E3B" />
-            </svg>
+            <img
+              src="/pwa-192x192.png"
+              alt="TM Cashbook"
+              width="76"
+              height="76"
+              decoding="sync"
+              loading="eager"
+              style="width:100%;height:100%;object-fit:contain;display:block;"
+            />
           </div>
           <h1 class="tm-boot-title">TM CASHBOOK</h1>
           <p class="tm-boot-tagline">Powered by TM Digital</p>

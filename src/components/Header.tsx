@@ -22,7 +22,6 @@ import { resolveEffectiveHomePreferences } from '../utils/migrations';
 import {
   Bell,
   Plus,
-  Calendar,
   Clock,
   X,
   LogOut,
@@ -254,19 +253,21 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="aurora-topbar-surface border-b border-[#E5E7EB] px-3 sm:px-6 py-2.5 shadow-[0_6px_24px_-12px_rgba(6,78,59,0.14)] relative z-30">
       <div className="max-w-7xl mx-auto flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3">
         {/* Left: Clean App Logo & Brand Lockup */}
-        <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial">
-          <BrandLogo
-            logoUrl={branding.logoUrl}
-            cachedLogoDataUrl={cachedLogoDataUrl}
-            appName={branding.appName}
-            sizeClassName="h-9 w-9 sm:h-10 sm:w-10 shrink-0 ring-2 ring-[#D4AF37]/45 rounded-xl shadow-xs"
-            textSizeClassName="text-lg"
-          />
+        <div className="flex items-center gap-2.5 min-w-[140px] shrink-0 lg:flex-initial">
+          <div data-testid="header-brand-logo" className="shrink-0">
+            <BrandLogo
+              logoUrl={branding.logoUrl}
+              cachedLogoDataUrl={cachedLogoDataUrl}
+              appName={branding.appName}
+              sizeClassName="h-10 w-10 sm:h-11 sm:w-11 shrink-0"
+              textSizeClassName="text-lg"
+            />
+          </div>
           <div className="min-w-0">
-            <h1 className="text-sm sm:text-base lg:text-lg font-extrabold font-display tracking-tight text-[#064E3B] dark:text-emerald-100 leading-tight truncate max-w-[175px] sm:max-w-[230px]">
+            <h1 className="text-sm sm:text-base lg:text-lg font-extrabold font-display tracking-tight text-[#064E3B] dark:text-emerald-100 leading-tight truncate max-w-[165px] sm:max-w-[230px]">
               {branding.appName}
             </h1>
-            <p className="hidden sm:block text-[10px] font-semibold tracking-wide text-[#047857] dark:text-emerald-300/90 leading-none mt-0.5 truncate max-w-[230px]">
+            <p className="text-[10px] font-semibold tracking-wide text-[#047857] dark:text-emerald-300/90 leading-none mt-0.5 truncate max-w-[165px] sm:max-w-[230px]">
               {branding.headerText || 'Powered by TM Digital'}
             </p>
           </div>
@@ -336,29 +337,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Right: Clean Icon-Only Utility Actions */}
-        <div className="order-2 lg:order-3 flex items-center gap-1.5 sm:gap-2 shrink-0">
-          {/* Compact Calendar Trigger Icon */}
-          <button
-            type="button"
-            onClick={() => setCalendarOpen(true)}
-            data-testid="calendar-trigger"
-            title={
-              selectedDate
-                ? `Filtered date: ${formatISTDateLabel(selectedDate)} — Click to change or clear`
-                : 'Select Month, Year or Date (IST)'
-            }
-            aria-label="Open calendar date selector"
-            className="relative inline-flex items-center justify-center w-9 h-9 rounded-xl border border-[#D4AF37]/45 bg-white/90 hover:bg-[#ECFDF5] text-[#047857] dark:border-amber-500/35 dark:bg-[#10261F] dark:text-emerald-300 dark:hover:bg-emerald-900/60 shadow-xs active:scale-95 transition shrink-0"
-          >
-            <Calendar className="w-4 h-4" />
-            {selectedDate && (
-              <span
-                className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-[#D4AF37] ring-2 ring-white dark:ring-[#091813]"
-                aria-hidden="true"
-              />
-            )}
-          </button>
-
+        <div className="order-2 lg:order-3 flex flex-wrap items-center justify-end gap-1.5 sm:gap-2 min-w-0">
           {/* Search Icon */}
           {onOpenSearch && (
             <button
@@ -421,7 +400,7 @@ export const Header: React.FC<HeaderProps> = ({
                 role="menu"
                 aria-label="Language selection"
                 data-testid="language-globe-menu"
-                className="absolute right-0 mt-2 w-52 rounded-2xl aurora-glass-card border border-[#E5E7EB] dark:border-emerald-800/50 p-2 shadow-2xl z-50 space-y-1 animate-modal-enter"
+                className="absolute right-0 mt-2 w-52 max-w-[calc(100vw-1.5rem)] rounded-2xl aurora-glass-card border border-[#E5E7EB] dark:border-emerald-800/50 p-2 shadow-2xl z-50 space-y-1 animate-modal-enter"
               >
                 <p className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#047857] dark:text-emerald-300">
                   Language / ಭಾಷೆ
@@ -550,7 +529,7 @@ export const Header: React.FC<HeaderProps> = ({
                 role="menu"
                 aria-label="Profile options"
                 data-testid="header-profile-menu"
-                className="absolute right-0 mt-2 w-60 rounded-2xl aurora-glass-card border border-[#E5E7EB] dark:border-emerald-800/50 p-3 shadow-2xl z-50 space-y-2.5 animate-modal-enter"
+                className="absolute right-0 mt-2 w-60 max-w-[calc(100vw-1.5rem)] rounded-2xl aurora-glass-card border border-[#E5E7EB] dark:border-emerald-800/50 p-3 shadow-2xl z-50 space-y-2.5 animate-modal-enter"
               >
                 <div className="flex items-center gap-2.5 pb-2.5 border-b border-[#E5E7EB] dark:border-emerald-800/45">
                   <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#047857] to-[#7C3AED] text-sm font-extrabold text-white">

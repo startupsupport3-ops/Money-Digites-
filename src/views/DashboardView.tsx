@@ -50,6 +50,7 @@ import { BankTransferModal } from '../components/BankTransferModal';
 import { ResponsiveModal } from '../components/ResponsiveModal';
 import { AmountCalculator } from '../components/AmountCalculator';
 import { ReferFriendModal } from '../components/ReferFriendModal';
+import { BrandLogo } from '../components/BrandLogo';
 import {
   Home,
   Clock,
@@ -118,6 +119,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const {
     db,
     branding,
+    cachedLogoDataUrl,
     accountMode,
     firebaseUser,
     isAdmin,
@@ -1607,6 +1609,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         className="flex items-center justify-between gap-2 px-1"
       >
         <div className="flex items-center gap-2 min-w-0">
+          <BrandLogo
+            logoUrl={branding.logoUrl}
+            cachedLogoDataUrl={cachedLogoDataUrl}
+            appName={branding.appName}
+            sizeClassName="w-7 h-7 sm:w-8 sm:h-8"
+          />
           <span className="text-xs sm:text-sm font-extrabold font-display text-[#064E3B] dark:text-emerald-100 truncate">
             {selectedDate ? formatISTDateLabel(selectedDate) : monthName}
           </span>

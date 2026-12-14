@@ -739,6 +739,22 @@ export interface DashboardCardsVisibility {
   perUserCustomizations?: Record<string, UserHomeCustomization>;
 }
 
+export interface UploadedNotificationSound {
+  id: string;
+  name: string;
+  url: string;
+  sizeBytes: number;
+  uploadedAt: string;
+}
+
+export interface NotificationSoundSettings {
+  activeSoundId: string; // 'default_chime' or uploaded sound id
+  activeSoundUrl: string | null; // null uses built-in two-note chime
+  activeSoundName: string;
+  uploadedSounds: UploadedNotificationSound[];
+  updatedAt?: string;
+}
+
 export interface BrandingSettings {
   appName: string;
   shortName: string;
@@ -754,6 +770,7 @@ export interface BrandingSettings {
 export interface AdminSettings {
   appTitle: string;
   branding?: BrandingSettings;
+  notificationSound?: NotificationSoundSettings;
   modules: ModuleVisibility;
   dashboardCards: DashboardCardsVisibility;
   moduleOrder: string[];

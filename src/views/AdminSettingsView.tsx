@@ -82,6 +82,11 @@ const BrandingSettingsPanel = lazy(() =>
     default: m.BrandingSettingsPanel,
   }))
 );
+const NotificationSoundSettingsPanel = lazy(() =>
+  import('../components/NotificationSoundSettingsPanel').then((m) => ({
+    default: m.NotificationSoundSettingsPanel,
+  }))
+);
 const DriveBackupSyncPanel = lazy(() =>
   import('../components/DriveBackupSyncPanel').then((m) => ({
     default: m.DriveBackupSyncPanel,
@@ -2035,7 +2040,10 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
       {/* TAB 3: BRANDING */}
       {activeTab === 'branding' && (
         <Suspense fallback={<AdminPanelFallback />}>
-          <BrandingSettingsPanel />
+          <div className="space-y-6">
+            <BrandingSettingsPanel />
+            <NotificationSoundSettingsPanel />
+          </div>
         </Suspense>
       )}
 

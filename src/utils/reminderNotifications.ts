@@ -584,11 +584,87 @@ export function registerAudioUnlockListener(onUnlock?: () => void): () => void {
   };
 }
 
-/**
- * Plays a gentle, short two-note Web Audio API chime ("ding-dong")
- * distinct for House Rent vs BESCOM bill reminders, returning detailed playback status.
- */
-export async function playReminderChimeWithStatus(
+const NOTIFICATION_SOUND_URL_KEY = 'tm_active_notification_sound_url_v1';
+let activeCustomNotificationSoundUrl: string | null = null;
+let currentAudioElement: HTMLAudioElement | null = null;
+
+export function setActiveCustomNotificationSoundUrl(url: string | null | undefined): void {
+  const clean =
+    typeof url === 'string' && /^\/api\/uploads\/sounds\/[a-zA-Z0-9._-]+\.mp3$/i.test(url.trim())
+      ? url.trim()
+      : null;
+  activeCustomNotificationSoundUrl = clean;
+  if (typeof localStorage !== 'undefined') {
+    try {
+      if (clean) {
+        localStorage.setItem(NOTIFICATION_SOUND_URL_KEY, clean);
+      } else {
+        localStorage.removeItem(NOTIFICATION_SOUND_URL_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+export function getActiveCustomNotificationSoundUrl(): string | null {
+  if (activeCustomNotificationSoundUrl) {
+    return activeCustomNotificationSoundUrl;
+  }
+  if (typeof localStorage !== 'undefined') {
+    try {
+      const cached = localStorage.getItem(NOTIFICATION_SOUND_URL_KEY);
+      if (
+        cached &&
+        /^\/api\/uploads\/sounds\/[a-zA-Z0-9._-]+\.mp3$/i.test(cached.trim())
+      ) {
+        activeCustomNotificationSoundUrl = cached.trim();
+        return activeCustomNotificationSoundUrl;
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }
+  return null;
+}
+
+export function stopNotificationAudioPreview(): void {
+  if (currentAudioElement) {
+    try {
+      currentAudioElement.pause();
+      currentAudioElement.currentTime = 0;
+    } catch {
+      // Ignore cleanup errors
+    }
+    currentAudioElement = null;
+  }
+}
+
+export async function previewNotificationAudioUrl(
+  url: string | null
+): Promise<ChimePlaybackResult> {
+  stopNotificationAudioPreview();
+  if (!url) {
+    return playBuiltInWebAudioChime('house_rent');
+  }
+  if (typeof Audio === 'undefined') {
+    return { played: false, blockedByAutoplay: false, unsupported: true };
+  }
+  try {
+    const audio = new Audio(url);
+    audio.volume = 0.85;
+    currentAudioElement = audio;
+    await audio.play();
+    return { played: true, blockedByAutoplay: false, unsupported: false };
+  } catch (err: any) {
+    if (err?.name === 'NotAllowedError') {
+      return { played: false, blockedByAutoplay: true, unsupported: false };
+    }
+    return { played: false, blockedByAutoplay: false, unsupported: false };
+  }
+}
+
+async function playBuiltInWebAudioChime(
   kind: BillReminderKind
 ): Promise<ChimePlaybackResult> {
   const ctx = getAudioContext();
@@ -647,6 +723,24 @@ export async function playReminderChimeWithStatus(
   }
 
   return { played: true, blockedByAutoplay: false, unsupported: false };
+}
+
+/**
+ * Plays the configured custom MP3 notification sound (if Master Admin selected one),
+ * or falls back cleanly to the gentle two-note Web Audio API chime ("ding-dong"),
+ * returning detailed playback status.
+ */
+export async function playReminderChimeWithStatus(
+  kind: BillReminderKind
+): Promise<ChimePlaybackResult> {
+  const customUrl = getActiveCustomNotificationSoundUrl();
+  if (customUrl && typeof Audio !== 'undefined') {
+    const customRes = await previewNotificationAudioUrl(customUrl);
+    if (customRes.played || customRes.blockedByAutoplay) {
+      return customRes;
+    }
+  }
+  return playBuiltInWebAudioChime(kind);
 }
 
 export async function playReminderChime(kind: BillReminderKind): Promise<boolean> {

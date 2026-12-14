@@ -96,15 +96,38 @@ registerRoute(
   'GET'
 );
 
-// Cache uploaded public branding logos with background revalidation
+// Cache uploaded public branding logos and notification sound MP3s with background revalidation
 registerRoute(
   ({ url }) =>
-    url.origin === self.location.origin && url.pathname.startsWith('/api/uploads/branding/'),
+    url.origin === self.location.origin &&
+    (url.pathname.startsWith('/api/uploads/branding/') ||
+      url.pathname.startsWith('/api/uploads/sounds/')),
   new StaleWhileRevalidate({
     cacheName: 'branding-uploads-cache',
     plugins: [
       new ExpirationPlugin({
-        maxEntries: 25,
+        maxEntries: 35,
+        maxAgeSeconds: 60 * 60 * 24 * 30,
+      }),
+    ],
+  }),
+  'GET'
+);
+
+// Ensure header brand logo and official icon assets always stay cached in installed PWA
+registerRoute(
+  ({ url }) =>
+    url.origin === self.location.origin &&
+    (url.pathname === '/pwa-192x192.png' ||
+      url.pathname === '/pwa-512x512.png' ||
+      url.pathname === '/tm-cashbook-logo.png' ||
+      url.pathname === '/apple-touch-icon.png' ||
+      url.pathname === '/favicon.ico'),
+  new StaleWhileRevalidate({
+    cacheName: 'tm-brand-assets-cache',
+    plugins: [
+      new ExpirationPlugin({
+        maxEntries: 15,
         maxAgeSeconds: 60 * 60 * 24 * 30,
       }),
     ],
@@ -117,7 +140,8 @@ registerRoute(
   ({ url }) =>
     url.origin === self.location.origin &&
     url.pathname.startsWith('/api/') &&
-    !url.pathname.startsWith('/api/uploads/branding/'),
+    !url.pathname.startsWith('/api/uploads/branding/') &&
+    !url.pathname.startsWith('/api/uploads/sounds/'),
   new NetworkOnly(),
   'GET'
 );

@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useFinance } from '../context/FinanceContext';
 import { useBackOverlay } from '../context/BackNavigationContext';
 import { NavTab } from './Navigation';
@@ -398,9 +399,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
 
   if (!isOpen || !db) return null;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-slate-900/45 backdrop-blur-xs p-3 sm:p-6 pt-8 sm:pt-16"
+      className="fixed inset-0 z-[110] flex items-start justify-center bg-slate-950/60 backdrop-blur-xs p-3 pt-4 sm:p-5 sm:pt-10 overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-label="Global Search"
@@ -602,4 +603,9 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

@@ -91,6 +91,8 @@ import {
   UserWorkspaceLink,
   FamilyWorkspaceRole,
   SectionPermissionsMatrix,
+  NotificationSoundSettings,
+  UploadedNotificationSound,
 } from '../types/finance';
 import {
   canAccessSection,
@@ -110,6 +112,11 @@ import {
   mergeBrandingWithDefaults,
   syncDocumentBrandingHead,
 } from '../utils/branding';
+import {
+  DEFAULT_NOTIFICATION_SOUND,
+  mergeNotificationSoundWithDefaults,
+} from '../utils/notificationSound';
+import { setActiveCustomNotificationSoundUrl } from '../utils/reminderNotifications';
 import {
   ColdStartTransientError,
   CONNECTION_RETRY_MESSAGE,
@@ -237,6 +244,7 @@ import {
 
 export const BRANDING_CACHE_KEY = 'kutumba_branding_cache';
 export const BRANDING_LOGO_CACHE_KEY = 'kutumba_branding_logo_cache';
+export const NOTIFICATION_SOUND_CACHE_KEY = 'tm_notification_sound_cache';
 const LEGACY_DB_CACHE_KEY = 'kutumba_db_cache';
 const ACCOUNT_MODE_STORAGE_KEY = 'kutumba_account_mode';
 const LAST_FIREBASE_UID_KEY = 'kutumba_last_firebase_uid';
@@ -259,6 +267,21 @@ export function readCachedBranding(): BrandingSettings {
     // Ignore storage errors
   }
   return { ...DEFAULT_BRANDING };
+}
+
+export function readCachedNotificationSound(): NotificationSoundSettings {
+  try {
+    const raw = localStorage.getItem(NOTIFICATION_SOUND_CACHE_KEY);
+    if (raw) {
+      return mergeNotificationSoundWithDefaults(JSON.parse(raw));
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return {
+    ...DEFAULT_NOTIFICATION_SOUND,
+    uploadedSounds: [],
+  };
 }
 
 export function readCachedLogoDataUrl(expectedUrl?: string | null): string | null {
@@ -358,6 +381,30 @@ interface FinanceContextType {
     pendingLogoDataUrl?: string | null
   ) => Promise<{ success: boolean; branding?: BrandingSettings; error?: string }>;
   resetBranding: () => Promise<{ success: boolean; branding?: BrandingSettings; error?: string }>;
+  notificationSound: NotificationSoundSettings;
+  uploadNotificationSound: (
+    dataUrl: string,
+    filename: string
+  ) => Promise<{
+    success: boolean;
+    sound?: UploadedNotificationSound;
+    notificationSound?: NotificationSoundSettings;
+    error?: string;
+  }>;
+  saveNotificationSound: (
+    activeSoundId: string
+  ) => Promise<{
+    success: boolean;
+    notificationSound?: NotificationSoundSettings;
+    error?: string;
+  }>;
+  deleteNotificationSound: (
+    soundId: string
+  ) => Promise<{
+    success: boolean;
+    notificationSound?: NotificationSoundSettings;
+    error?: string;
+  }>;
   saveRentalHouse: (house: Partial<RentalHouse> & { monthKey?: string }) => Promise<boolean>;
   recordRentalPayment: (
     houseId: string,
@@ -1232,6 +1279,9 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     return !hasAdminToken && savedMode !== 'firebase_user';
   });
   const [publicBranding, setPublicBranding] = useState<BrandingSettings>(() => readCachedBranding());
+  const [publicNotificationSound, setPublicNotificationSound] = useState<NotificationSoundSettings>(() =>
+    readCachedNotificationSound()
+  );
   const [publicSecurityQuestion, setPublicSecurityQuestion] = useState<string>(
     'What is your family security keyword?'
   );
@@ -1367,6 +1417,22 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     }
     return publicBranding;
   }, [effectiveDb, publicBranding]);
+
+  const notificationSound = useMemo<NotificationSoundSettings>(() => {
+    if (db?.settings?.notificationSound) {
+      return mergeNotificationSoundWithDefaults(db.settings.notificationSound);
+    }
+    return publicNotificationSound;
+  }, [db?.settings?.notificationSound, publicNotificationSound]);
+
+  useEffect(() => {
+    setActiveCustomNotificationSoundUrl(notificationSound.activeSoundUrl);
+    try {
+      localStorage.setItem(NOTIFICATION_SOUND_CACHE_KEY, JSON.stringify(notificationSound));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [notificationSound]);
 
   // Persist branding metadata locally for offline startup & sync
   useEffect(() => {
@@ -2243,6 +2309,46 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     }
 
     const executeRefresh = async () => {
+      // Refresh public branding & security question asynchronously so Login/Dashboard open immediately
+      // Also syncs global notification sound across all account modes
+      if (typeof navigator === 'undefined' || navigator.onLine) {
+        void (async () => {
+          try {
+            const pubRes = await fetchWithTimeout('/api/public/branding', { cache: 'no-store' }, 8_000);
+            if (pubRes.ok) {
+              const pub = await parseJsonSafe<{
+                branding?: BrandingSettings;
+                notificationSound?: NotificationSoundSettings;
+                securityQuestion?: string;
+              }>(pubRes);
+              if (pub.branding) {
+                const normalized = mergeBrandingWithDefaults(pub.branding);
+                setPublicBranding(normalized);
+                try {
+                  localStorage.setItem(BRANDING_CACHE_KEY, JSON.stringify(normalized));
+                } catch {}
+              }
+              if (pub.notificationSound) {
+                const normalizedSound = mergeNotificationSoundWithDefaults(pub.notificationSound);
+                setPublicNotificationSound(normalizedSound);
+                setActiveCustomNotificationSoundUrl(normalizedSound.activeSoundUrl);
+                try {
+                  localStorage.setItem(
+                    NOTIFICATION_SOUND_CACHE_KEY,
+                    JSON.stringify(normalizedSound)
+                  );
+                } catch {}
+              }
+              if (pub.securityQuestion) {
+                setPublicSecurityQuestion(pub.securityQuestion);
+              }
+            }
+          } catch {
+            // Ignore transient public branding failure
+          }
+        })();
+      }
+
       try {
         // If Firebase user mode is active, handle isolated user load cleanly
         if (accountModeRef.current === 'firebase_user') {
@@ -2338,33 +2444,6 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
 
       // Admin workspace hydration
       setActiveOfflineNamespace('admin');
-
-      // Refresh public branding & security question asynchronously so Login/Dashboard open immediately
-      if (typeof navigator === 'undefined' || navigator.onLine) {
-        void (async () => {
-          try {
-            const pubRes = await fetchWithTimeout('/api/public/branding', { cache: 'no-store' }, 8_000);
-            if (pubRes.ok) {
-              const pub = await parseJsonSafe<{
-                branding?: BrandingSettings;
-                securityQuestion?: string;
-              }>(pubRes);
-              if (pub.branding) {
-                const normalized = mergeBrandingWithDefaults(pub.branding);
-                setPublicBranding(normalized);
-                try {
-                  localStorage.setItem(BRANDING_CACHE_KEY, JSON.stringify(normalized));
-                } catch {}
-              }
-              if (pub.securityQuestion) {
-                setPublicSecurityQuestion(pub.securityQuestion);
-              }
-            }
-          } catch {
-            // Ignore transient public branding failure
-          }
-        })();
-      }
 
       const authCache = await loadOfflineAuthCache();
       if (authCache.syncToken && !syncTokenRef.current) {
@@ -4630,6 +4709,154 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       return { success: true, branding: data.branding };
     } catch (err: any) {
       return { success: false, error: err?.message || 'Network error while resetting branding' };
+    }
+  };
+
+  const uploadNotificationSound = async (dataUrl: string, filename: string) => {
+    if (accountModeRef.current !== 'admin' || !authToken) {
+      return {
+        success: false,
+        error: 'Master Admin login required to upload notification MP3 sounds',
+      };
+    }
+    try {
+      const res = await fetch('/api/admin/notification-sound/upload', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ dataUrl, filename }),
+      });
+      if (res.status === 401) {
+        clearAdminSession();
+        return {
+          success: false,
+          error: 'Admin session expired. Please unlock Admin Mode again.',
+        };
+      }
+      const data = await parseJsonSafe<{
+        success?: boolean;
+        sound?: UploadedNotificationSound;
+        notificationSound?: NotificationSoundSettings;
+        settings?: AdminSettings;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data.success || !data.sound || !data.notificationSound) {
+        return { success: false, error: data.error || 'MP3 upload failed' };
+      }
+      const normalized = mergeNotificationSoundWithDefaults(data.notificationSound);
+      setPublicNotificationSound(normalized);
+      if (dbRef.current && data.settings) {
+        const nextDb = { ...dbRef.current, settings: data.settings };
+        setDb(nextDb);
+        dbRef.current = nextDb;
+        saveOfflineDbSnapshot(nextDb).catch(() => {});
+      }
+      scheduleAdminCloudSync();
+      return { success: true, sound: data.sound, notificationSound: normalized };
+    } catch (err: any) {
+      return { success: false, error: err?.message || 'Network error while uploading MP3' };
+    }
+  };
+
+  const saveNotificationSound = async (activeSoundId: string) => {
+    if (accountModeRef.current !== 'admin' || !authToken) {
+      return {
+        success: false,
+        error: 'Master Admin login required to save notification sound',
+      };
+    }
+    try {
+      const res = await fetch('/api/admin/notification-sound', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({ activeSoundId }),
+      });
+      if (res.status === 401) {
+        clearAdminSession();
+        return {
+          success: false,
+          error: 'Admin session expired. Please unlock Admin Mode again.',
+        };
+      }
+      const data = await parseJsonSafe<{
+        success?: boolean;
+        notificationSound?: NotificationSoundSettings;
+        settings?: AdminSettings;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data.success || !data.notificationSound) {
+        return { success: false, error: data.error || 'Failed to save notification sound' };
+      }
+      const normalized = mergeNotificationSoundWithDefaults(data.notificationSound);
+      setPublicNotificationSound(normalized);
+      setActiveCustomNotificationSoundUrl(normalized.activeSoundUrl);
+      if (dbRef.current && data.settings) {
+        const nextDb = { ...dbRef.current, settings: data.settings };
+        setDb(nextDb);
+        dbRef.current = nextDb;
+        saveOfflineDbSnapshot(nextDb).catch(() => {});
+      }
+      scheduleAdminCloudSync();
+      return { success: true, notificationSound: normalized };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Network error while saving notification sound',
+      };
+    }
+  };
+
+  const deleteNotificationSound = async (soundId: string) => {
+    if (accountModeRef.current !== 'admin' || !authToken) {
+      return {
+        success: false,
+        error: 'Master Admin login required to delete notification sound',
+      };
+    }
+    try {
+      const res = await fetch(`/api/admin/notification-sound/${encodeURIComponent(soundId)}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+        },
+      });
+      if (res.status === 401) {
+        clearAdminSession();
+        return {
+          success: false,
+          error: 'Admin session expired. Please unlock Admin Mode again.',
+        };
+      }
+      const data = await parseJsonSafe<{
+        success?: boolean;
+        notificationSound?: NotificationSoundSettings;
+        settings?: AdminSettings;
+        error?: string;
+      }>(res);
+      if (!res.ok || !data.success || !data.notificationSound) {
+        return { success: false, error: data.error || 'Failed to delete notification sound' };
+      }
+      const normalized = mergeNotificationSoundWithDefaults(data.notificationSound);
+      setPublicNotificationSound(normalized);
+      setActiveCustomNotificationSoundUrl(normalized.activeSoundUrl);
+      if (dbRef.current && data.settings) {
+        const nextDb = { ...dbRef.current, settings: data.settings };
+        setDb(nextDb);
+        dbRef.current = nextDb;
+        saveOfflineDbSnapshot(nextDb).catch(() => {});
+      }
+      scheduleAdminCloudSync();
+      return { success: true, notificationSound: normalized };
+    } catch (err: any) {
+      return {
+        success: false,
+        error: err?.message || 'Network error while deleting notification sound',
+      };
     }
   };
 
@@ -6922,6 +7149,10 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         uploadBrandingLogo,
         saveBranding,
         resetBranding,
+        notificationSound,
+        uploadNotificationSound,
+        saveNotificationSound,
+        deleteNotificationSound,
         saveRentalHouse,
         recordRentalPayment,
         payHouseBescom,

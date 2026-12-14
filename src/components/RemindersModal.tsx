@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { useFinance } from '../context/FinanceContext';
 import { useBackOverlay } from '../context/BackNavigationContext';
 import { formatINR, getHouseForMonth } from '../utils/finance';
@@ -61,13 +62,19 @@ export const RemindersModal: React.FC<RemindersModalProps> = ({ isOpen, onClose 
     });
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#064E3B]/45 p-4"
+      className="fixed inset-0 z-[110] flex items-start justify-center bg-slate-950/60 p-3 pt-4 sm:p-5 sm:pt-10 backdrop-blur-xs overflow-y-auto"
       role="dialog"
       aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#0D201A] border border-[#E5E7EB] dark:border-emerald-800/60 shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-modal-enter">
+      <div
+        className="w-full max-w-lg rounded-2xl bg-white dark:bg-[#0D201A] border border-[#E5E7EB] dark:border-emerald-800/60 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[85vh] animate-modal-enter"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-[#E5E7EB] dark:border-emerald-800/50 bg-[#FBF9F5] dark:bg-[#091813]">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-[#ECFDF5] dark:bg-emerald-950/70 border border-[#D1FAE5] dark:border-emerald-700/50 flex items-center justify-center text-[#047857] dark:text-emerald-300">
@@ -234,4 +241,9 @@ export const RemindersModal: React.FC<RemindersModalProps> = ({ isOpen, onClose 
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

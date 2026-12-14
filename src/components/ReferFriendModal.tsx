@@ -75,7 +75,7 @@ export const ReferFriendModal: React.FC<ReferFriendModalProps> = ({
 
   const modalContent = (
     <div
-      className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[110] flex items-start justify-center bg-slate-950/60 p-3 pt-4 sm:p-5 sm:pt-10 backdrop-blur-xs overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="refer-friend-modal-title"
@@ -83,7 +83,7 @@ export const ReferFriendModal: React.FC<ReferFriendModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md rounded-2xl border border-emerald-900/15 bg-[#FAF8F3] text-slate-900 shadow-2xl dark:border-emerald-700/45 dark:bg-[#0D201A] dark:text-emerald-50 overflow-hidden animate-modal-enter"
+        className="w-full max-w-md rounded-2xl border border-emerald-900/15 bg-[#FAF8F3] text-slate-900 shadow-2xl dark:border-emerald-700/45 dark:bg-[#0D201A] dark:text-emerald-50 overflow-hidden animate-modal-enter max-h-[calc(100dvh-2rem)] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-emerald-900/10 bg-white px-5 py-4 dark:border-emerald-800/50 dark:bg-[#091813]">

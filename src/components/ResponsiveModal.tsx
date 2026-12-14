@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { useBackOverlay } from '../context/BackNavigationContext';
 
@@ -14,8 +15,9 @@ interface ResponsiveModalProps {
 }
 
 /**
- * Reusable responsive modal enforcing sticky header + scrollable body + sticky footer
- * so action buttons remain visible and accessible on every Android phone & desktop screen.
+ * Reusable responsive modal enforcing sticky header + scrollable body + sticky footer,
+ * portaled directly to document.body and anchored near the top of the current screen
+ * so users never need to scroll down to reach Customize Home, Breakdown, or Performance options.
  */
 export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
   isOpen,
@@ -31,14 +33,18 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
 
   if (!isOpen) return null;
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/45 p-0 sm:p-4"
+      className="fixed inset-0 z-[110] flex items-start justify-center bg-slate-950/60 p-3 pt-4 sm:p-5 sm:pt-10 backdrop-blur-xs overflow-y-auto"
       role="dialog"
       aria-modal="true"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
       <div
-        className={`w-full ${maxWidthClass} rounded-t-3xl sm:rounded-3xl aurora-glass-card border border-emerald-900/15 shadow-2xl overflow-hidden flex flex-col max-h-[92vh] sm:max-h-[90vh] animate-modal-enter`}
+        className={`w-full ${maxWidthClass} rounded-2xl sm:rounded-3xl aurora-glass-card border border-emerald-900/15 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[85vh] animate-modal-enter`}
+        onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky Header */}
         <div
@@ -76,4 +82,9 @@ export const ResponsiveModal: React.FC<ResponsiveModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

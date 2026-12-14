@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useFinance } from '../context/FinanceContext';
 import { useBackOverlay } from '../context/BackNavigationContext';
 import { BankTransferRecord, VisibilityScope } from '../types/finance';
@@ -129,14 +130,20 @@ export const BankTransferModal: React.FC<BankTransferModalProps> = ({
     onClose();
   };
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#064E3B]/45 p-4"
+      className="fixed inset-0 z-[110] flex items-start justify-center bg-slate-950/60 p-3 pt-4 sm:p-5 sm:pt-10 backdrop-blur-xs overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="bank-transfer-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0D201A] shadow-2xl border border-[#E5E7EB] dark:border-emerald-800/60 overflow-hidden animate-modal-enter">
+      <div
+        className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0D201A] shadow-2xl border border-[#E5E7EB] dark:border-emerald-800/60 overflow-hidden animate-modal-enter max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between px-5 py-4 border-b border-[#E5E7EB] dark:border-emerald-800/50 bg-[#FBF9F5] dark:bg-[#091813]">
           <div className="flex items-center gap-2">
             <div className="p-2 rounded-xl bg-[#ECFDF5] dark:bg-emerald-950/70 text-[#047857] dark:text-emerald-300 border border-[#D1FAE5] dark:border-emerald-800/60">
@@ -381,4 +388,9 @@ export const BankTransferModal: React.FC<BankTransferModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

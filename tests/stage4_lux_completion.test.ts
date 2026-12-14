@@ -37,11 +37,13 @@ test('Stage 4 Background Scenes catalog and user storage key helpers are valid a
   assert.equal(getSceneStorageKey('uid-123'), 'kutumba_bg_scene_uid-123');
 });
 
-test('Stage 4 Header has IST Digital Clock, compact calendar trigger, no duplicate wide month bar, and syncs theme', () => {
+test('Stage 4 Header has IST Digital Clock, date-picker in clock, no duplicate calendar shortcut or wide month bar, and syncs theme', () => {
   const headerTsx = fs.readFileSync(path.join(rootDir, 'src', 'components', 'Header.tsx'), 'utf8');
   assert.ok(headerTsx.includes('header-digital-clock'));
   assert.ok(headerTsx.includes('formatISTDigitalClockParts'));
-  assert.ok(headerTsx.includes('calendar-trigger'));
+  assert.equal(headerTsx.includes('calendar-trigger'), false);
+  assert.ok(headerTsx.includes('header-date-picker-btn'));
+  assert.ok(headerTsx.includes('<CalendarDateModal'));
   assert.ok(headerTsx.includes('saveOnboardingState'));
   assert.equal(headerTsx.includes('active-date-badge'), false);
   assert.equal(headerTsx.includes('shiftMonth('), false);

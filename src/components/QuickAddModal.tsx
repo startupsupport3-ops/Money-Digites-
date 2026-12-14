@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useFinance } from '../context/FinanceContext';
 import { useBackOverlay } from '../context/BackNavigationContext';
 import { formatINR } from '../utils/finance';
@@ -479,14 +480,20 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
     },
   ].filter((t) => t.visible);
 
-  return (
+  const modalContent = (
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Quick Record Entry"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#064E3B]/45 p-2 sm:p-4"
+      className="fixed inset-0 z-[110] flex items-start justify-center bg-slate-950/60 p-3 pt-4 sm:p-5 sm:pt-10 backdrop-blur-xs overflow-y-auto"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
     >
-      <div className="w-full max-w-lg rounded-3xl aurora-glass-card border border-[#D1FAE5]/80 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] sm:max-h-[90vh] animate-modal-enter">
+      <div
+        className="w-full max-w-lg rounded-2xl sm:rounded-3xl aurora-glass-card border border-[#D1FAE5]/80 shadow-2xl overflow-hidden flex flex-col max-h-[calc(100dvh-2rem)] sm:max-h-[85vh] animate-modal-enter"
+        onClick={(e) => e.stopPropagation()}
+      >
         {/* Header with quick switch tabs */}
         <div className="p-4 border-b border-[#E5E7EB] bg-gradient-to-r from-[#ECFDF5]/80 via-[#FBF9F5] to-[#ECFEFF]/75 shrink-0">
           <div className="flex items-center justify-between mb-3">
@@ -1430,4 +1437,9 @@ export const QuickAddModal: React.FC<QuickAddModalProps> = ({
       </div>
     </div>
   );
+
+  if (typeof document !== 'undefined' && document.body) {
+    return createPortal(modalContent, document.body);
+  }
+  return modalContent;
 };

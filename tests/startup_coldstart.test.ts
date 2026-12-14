@@ -127,7 +127,7 @@ test('Customer splash screen, slow notice, SW 5xx fallback, fast startup, and ze
   assert.ok(indexHtml.includes('TM CASHBOOK'));
   assert.ok(indexHtml.includes(WELCOME_SPLASH_TAGLINE));
   assert.ok(indexHtml.includes(SPLASH_STATUS_MESSAGE));
-  assert.ok(indexHtml.includes('<svg'));
+  assert.ok(indexHtml.includes('id="tm-boot-splash"'));
   assert.ok(indexHtml.includes('/pwa-192x192.png'));
 
   const swTs = fs.readFileSync(path.join(ROOT_DIR, 'src', 'sw.ts'), 'utf8');
