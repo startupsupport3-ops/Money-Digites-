@@ -97,7 +97,7 @@ export const AiCoachView: React.FC = () => {
           <p className="text-xs sm:text-sm text-emerald-100/90 mt-1">
             {isKn
               ? 'ನಿಮ್ಮ ನಿಜವಾದ ಬ್ಯಾಲೆನ್ಸ್, ಬಜೆಟ್, ಚಿಟ್ಟಿ ಮತ್ತು ವ್ಯಾಪಾರ ಡೇಟಾವನ್ನು ಆಧರಿಸಿದ ಸುರಕ್ಷಿತ ವಿಶ್ಲೇಷಣೆ.'
-              : 'Live safe-to-spend insights, budget warnings & Q&A grounded strictly in your real Kutumba ledger.'}
+              : 'Live safe-to-spend insights, budget warnings & Q&A grounded strictly in your real TM Cashbook ledger.'}
           </p>
         </div>
 

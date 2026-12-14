@@ -338,7 +338,7 @@ export async function testAdminEmailSmtpConnection(params: {
       await transporter.sendMail({
         from: smtp.fromEmail || String(process.env.SMTP_USER),
         to: String(params.recipientEmail).trim(),
-        subject: '[Kutumba Finance] Master Admin Email Backup SMTP Verification',
+        subject: '[TM Cashbook] Master Admin Email Backup SMTP Verification',
         text: `SMTP transport verification succeeded at ${getISTTimestamp()}. Automated Master Admin backups are ready to dispatch.`,
       });
       return {
@@ -508,9 +508,9 @@ export async function executeAdminEmailBackup(params: {
       await transporter.sendMail({
         from: smtp.fromEmail || String(process.env.SMTP_USER),
         to: recipient,
-        subject: `[Kutumba Finance] Master Admin Backup Ready (Download Link) — ${created.fileName}`,
+        subject: `[TM Cashbook] Master Admin Backup Ready (Download Link) — ${created.fileName}`,
         text: [
-          `Kutumba Finance Master Admin Sanitized Backup (${params.trigger})`,
+          `TM Cashbook (Powered by TM Digital) Master Admin Sanitized Backup (${params.trigger})`,
           ``,
           `Status: Verified SHA-256 & AES-256-GCM Encrypted ZIP`,
           `Created (IST): ${getISTTimestamp()}`,
@@ -556,9 +556,9 @@ export async function executeAdminEmailBackup(params: {
     await transporter.sendMail({
       from: smtp.fromEmail || String(process.env.SMTP_USER),
       to: recipient,
-      subject: `[Kutumba Finance] Master Admin Encrypted Backup (${params.trigger}) — ${created.fileName}`,
+      subject: `[TM Cashbook] Master Admin Encrypted Backup (${params.trigger}) — ${created.fileName}`,
       text: [
-        `Kutumba Finance Master Admin Sanitized Backup (${params.trigger})`,
+        `TM Cashbook (Powered by TM Digital) Master Admin Sanitized Backup (${params.trigger})`,
         ``,
         `Status: Verified SHA-256 & AES-256-GCM Encrypted ZIP`,
         `Created (IST): ${getISTTimestamp()}`,

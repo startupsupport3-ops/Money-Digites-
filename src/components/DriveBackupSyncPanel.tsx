@@ -1252,7 +1252,7 @@ export const DriveBackupSyncPanel: React.FC<DriveBackupSyncPanelProps> = ({
               Disconnect Google Drive?
             </h4>
             <p className="text-xs text-slate-600 dark:text-emerald-200/80 leading-relaxed">
-              This signs out Kutumba Finance from your Google Drive session on this browser. Existing backup files inside{' '}
+              This signs out TM Cashbook from your Google Drive session on this browser. Existing backup files inside{' '}
               <strong>&quot;{driveStatus?.driveFolderName || 'Kutumba Finance Backups'}&quot;</strong> will remain safe in your Drive.
             </p>
             <div className="flex justify-end gap-2 pt-2">
@@ -2418,7 +2418,7 @@ export const DriveBackupSyncPanel: React.FC<DriveBackupSyncPanelProps> = ({
                     </>
                   ) : (
                     <>
-                      Requests permission <strong>only</strong> for Kutumba Finance backup files inside{' '}
+                      Requests permission <strong>only</strong> for TM Cashbook backup files inside{' '}
                       <code>Kutumba Finance Backups</code> (<code>drive.file</code>). Set{' '}
                       <code>GOOGLE_OAUTH_CLIENT_ID</code> &amp; <code>GOOGLE_OAUTH_CLIENT_SECRET</code> on
                       the server to enable unattended browser-closed uploads.
@@ -3423,7 +3423,7 @@ export const DriveBackupSyncPanel: React.FC<DriveBackupSyncPanelProps> = ({
           <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-emerald-800/50 bg-white dark:bg-[#0D201A] p-6 shadow-2xl space-y-4 text-slate-900 dark:text-emerald-50">
             <h4 className="text-base font-extrabold text-slate-900 dark:text-emerald-100">Disconnect Google Drive?</h4>
             <p className="text-xs text-slate-600 dark:text-emerald-200/80 leading-relaxed">
-              This signs out Kutumba Finance from your Google Drive session on this browser. Existing backup files inside{' '}
+              This signs out TM Cashbook from your Google Drive session on this browser. Existing backup files inside{' '}
               <strong>"{driveStatus?.driveFolderName || 'Kutumba Finance Backups'}"</strong> will remain safe in your Drive.
             </p>
             <div className="flex justify-end gap-2 pt-2">

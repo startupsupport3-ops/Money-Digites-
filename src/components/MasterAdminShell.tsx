@@ -1,7 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
+  Activity,
   ArrowLeftRight,
   CheckCircle2,
+  Image as ImageIcon,
   LogOut,
   ShieldCheck,
   WifiOff,
@@ -11,9 +13,12 @@ import { useFinance } from '../context/FinanceContext';
 import { BrandLogo } from './BrandLogo';
 import { AuroraBackground } from './AuroraBackground';
 import { UserLoginActivityPanel } from './UserLoginActivityPanel';
+import { BrandingSettingsPanel } from './BrandingSettingsPanel';
+
+type MasterAdminSection = 'monitoring' | 'branding';
 
 /**
- * Isolated Pearl Aurora Emerald Luxury shell for the Master Admin Customer Monitoring Portal.
+ * Isolated Pearl Aurora Emerald Luxury shell for the Master Admin Customer Monitoring & Branding Portal.
  * Strictly gated to verified server Admin sessions (`accountMode === 'admin' && isAdmin && masterAdminActive`).
  * Displays zero customer financial records.
  */
@@ -30,6 +35,8 @@ export const MasterAdminShell: React.FC = () => {
     toast,
     dismissToast,
   } = useFinance();
+
+  const [activeSection, setActiveSection] = useState<MasterAdminSection>('monitoring');
 
   if (accountMode !== 'admin' || !isAdmin || !masterAdminActive) {
     return null;
@@ -49,22 +56,22 @@ export const MasterAdminShell: React.FC = () => {
             <BrandLogo
               logoUrl={branding.logoUrl}
               cachedLogoDataUrl={cachedLogoDataUrl}
-              appName={branding.appName || 'Kutumba Finance'}
+              appName={branding.appName || 'TM Cashbook'}
               sizeClassName="w-10 h-10"
               textSizeClassName="text-base"
             />
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-base sm:text-lg font-extrabold font-display tracking-tight text-white truncate">
-                  Kutumba Finance – Master Admin
+                  {branding.appName || 'TM Cashbook'} – Master Admin
                 </h1>
                 <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider bg-[#D4AF37]/20 text-[#FDE68A] border border-[#D4AF37]/60">
                   <ShieldCheck className="w-3 h-3" />
-                  Monitoring Portal
+                  Admin Portal
                 </span>
               </div>
               <p className="text-[11px] text-teal-100/90 truncate">
-                Real-Time Customer Usage, Limits &amp; Audit Analytics (IST) • Financial Data Isolated
+                Usage Monitoring, Logo &amp; Branding Controls (IST) • Financial Records Isolated
               </p>
             </div>
           </div>
@@ -96,18 +103,56 @@ export const MasterAdminShell: React.FC = () => {
             </button>
           </div>
         </div>
+
+        {/* Master Admin Sub-Navigation */}
+        <div className="border-t border-white/15 bg-[#043628]/70 backdrop-blur-xs">
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              data-testid="master-admin-tab-monitoring"
+              onClick={() => setActiveSection('monitoring')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                activeSection === 'monitoring'
+                  ? 'bg-white text-[#064E3B] shadow-xs'
+                  : 'text-teal-100 hover:bg-white/15'
+              }`}
+            >
+              <Activity className="w-3.5 h-3.5" />
+              <span>Activity &amp; Usage</span>
+            </button>
+            <button
+              type="button"
+              data-testid="master-admin-tab-branding"
+              onClick={() => setActiveSection('branding')}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                activeSection === 'branding'
+                  ? 'bg-white text-[#064E3B] shadow-xs border border-[#D4AF37]/60'
+                  : 'text-teal-100 hover:bg-white/15'
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>Logo &amp; Branding Settings</span>
+            </button>
+          </div>
+        </div>
       </header>
 
       {/* Main Content */}
       <main className="relative z-10 flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6">
-        <UserLoginActivityPanel isMasterAdminView />
+        {activeSection === 'monitoring' ? (
+          <UserLoginActivityPanel isMasterAdminView />
+        ) : (
+          <section data-testid="master-admin-branding-section" className="space-y-4">
+            <BrandingSettingsPanel />
+          </section>
+        )}
       </main>
 
       {/* Footer */}
       <footer className="relative z-10 border-t border-[#E5E7EB] bg-[#FAF8F3]/85 backdrop-blur-xs px-4 sm:px-6 lg:px-8 py-3.5">
         <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
-          <span className="font-bold text-[#064E3B]">Kutumba Finance – Master Admin</span>
-          <span>{branding.footerText || 'Powered by TM Digits'}</span>
+          <span className="font-bold text-[#064E3B]">{branding.appName || 'TM Cashbook'} – Master Admin</span>
+          <span>{branding.footerText || 'Powered by TM Digital'}</span>
         </div>
       </footer>
 

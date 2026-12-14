@@ -1,8 +1,10 @@
-export const WELCOME_SPLASH_MESSAGE = 'Kutumba Family Finance';
+export const WELCOME_SPLASH_MESSAGE = 'TM Cashbook';
+export const WELCOME_SPLASH_TAGLINE = 'Powered by TM Digital';
+export const SPLASH_STATUS_MESSAGE = 'Preparing your secure cashbook...';
 export const SLOW_SERVER_MESSAGE =
   'Server is taking longer than usual. Please wait or try again.';
 export const CONNECTION_RETRY_MESSAGE =
-  'Kutumba is temporarily unavailable. Please try again.';
+  'TM Cashbook is temporarily unavailable. Please try again.';
 
 export class ColdStartTransientError extends Error {
   readonly isTransient = true;

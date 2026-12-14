@@ -295,10 +295,10 @@ test('Safe Category Delete survives ensureDbMigrations and last_week preset reso
   assert.equal(lastWeek.toDate, '2026-11-15');
 });
 
-test('Clean customer SignInGate, GlobalSearch Ctrl+K, TM Digits footer, and Chitti preservation contracts hold', () => {
+test('Clean customer SignInGate, GlobalSearch Ctrl+K, TM Digital footer, and Chitti preservation contracts hold', () => {
   const appTsx = fs.readFileSync(path.join(rootDir, 'src', 'App.tsx'), 'utf8');
-  assert.ok(appTsx.includes('Kutumba Finance'));
-  assert.ok(appTsx.includes('Powered by TM Digits'));
+  assert.ok(appTsx.includes('TM Cashbook'));
+  assert.ok(appTsx.includes('Powered by TM Digital'));
   assert.ok(appTsx.includes('<GlobalSearchModal'));
   // No Demo Mode / Undo clutter on customer sign-in or header
   assert.equal(/Demo Mode|Try Demo/i.test(appTsx), false);

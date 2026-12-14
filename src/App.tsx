@@ -21,15 +21,16 @@ import {
   persistBackgroundScene,
 } from './hooks/useTheme';
 import {
-  TermsPrivacyModal,
   CURRENT_TERMS_VERSION,
   hasAcceptedTerms,
   markTermsAcceptedLocally,
-} from './components/TermsPrivacyModal';
+} from './utils/termsHelpers';
 import { getISTTimestamp } from './utils/dateIST';
 import {
   SLOW_SERVER_MESSAGE,
+  SPLASH_STATUS_MESSAGE,
   WELCOME_SPLASH_MESSAGE,
+  WELCOME_SPLASH_TAGLINE,
 } from './utils/startupResilience';
 import {
   Loader2,
@@ -85,6 +86,9 @@ function lazyWithRetry<T extends React.ComponentType<any>>(
   });
 }
 
+const TermsPrivacyModal = lazyWithRetry(() =>
+  import('./components/TermsPrivacyModal').then((m) => ({ default: m.TermsPrivacyModal }))
+);
 const DashboardView = lazyWithRetry(() =>
   import('./views/DashboardView').then((m) => ({ default: m.DashboardView }))
 );
@@ -497,17 +501,17 @@ function SignInGate() {
             <BrandLogo
               logoUrl={branding.logoUrl}
               cachedLogoDataUrl={cachedLogoDataUrl}
-              appName={branding.appName || 'Kutumba Finance'}
+              appName={branding.appName || 'TM Cashbook'}
               sizeClassName="w-11 h-11"
               textSizeClassName="text-lg"
             />
             <div className="min-w-0">
               <h1 className="text-lg font-extrabold font-display tracking-tight text-white truncate">
-                {branding.appName || 'Kutumba Finance'}
+                {branding.appName || 'TM Cashbook'}
               </h1>
               <p className="text-xs text-teal-100/90 flex items-center gap-1.5 mt-0.5">
                 <ShieldCheck className="w-3.5 h-3.5 text-[#D4AF37] shrink-0" />
-                <span>Private Family &amp; Personal Finance</span>
+                <span className="truncate">{branding.loginSubtitle || WELCOME_SPLASH_TAGLINE}</span>
               </p>
             </div>
           </div>
@@ -1187,9 +1191,9 @@ function SignInGate() {
 
         {/* Clean Brand Footer with subtle Master Admin Portal M Entry */}
         <div className="px-6 py-3 bg-[#FAF8F3]/90 dark:bg-[#091813]/90 border-t border-[#E5E7EB] dark:border-emerald-800/50 flex items-center justify-between text-[11px] text-slate-500 dark:text-emerald-300">
-          <span className="font-semibold text-[#064E3B] dark:text-emerald-200">Kutumba Finance</span>
+          <span className="font-semibold text-[#064E3B] dark:text-emerald-200">TM Cashbook</span>
           <div className="flex items-center gap-2">
-            <span className="font-medium text-slate-500 dark:text-emerald-300">Powered by TM Digits</span>
+            <span className="font-medium text-slate-500 dark:text-emerald-300">Powered by TM Digital</span>
             <button
               type="button"
               onClick={() => {
@@ -1210,11 +1214,15 @@ function SignInGate() {
         </div>
       </div>
 
-      <TermsPrivacyModal
-        isOpen={termsViewOpen}
-        mode="view"
-        onClose={() => setTermsViewOpen(false)}
-      />
+      {termsViewOpen && (
+        <Suspense fallback={null}>
+          <TermsPrivacyModal
+            isOpen={termsViewOpen}
+            mode="view"
+            onClose={() => setTermsViewOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Master Admin Verification Modal */}
       {masterModalOpen && (
@@ -1561,26 +1569,38 @@ function AppContent() {
     const initialLogo =
       readCachedLogoDataUrl(initialBrand.logoUrl) ||
       initialBrand.logoUrl ||
-      '/pwa-192x192.png';
+      null;
+    const splashTitle =
+      initialBrand.appName && initialBrand.appName !== WELCOME_SPLASH_MESSAGE
+        ? initialBrand.appName
+        : 'TM CASHBOOK';
     return (
       <div
         className="pearl-aurora-shell relative flex flex-col items-center justify-center min-h-screen bg-[#FAF8F3] dark:bg-[#071510] text-[#0F172A] dark:text-emerald-50 p-6 text-center overflow-hidden"
         data-testid="kutumba-splash-screen"
       >
         <AuroraBackground />
-        <div className="relative z-10 flex flex-col items-center">
-          <div className="mb-4 p-2 rounded-2xl aurora-glass-card border border-[#E5E7EB] dark:border-emerald-800/60">
+        <div className="relative z-10 flex flex-col items-center animate-modal-enter">
+          <div className="mb-4 p-1.5 rounded-2xl aurora-glass-card border border-[#D4AF37]/45 dark:border-emerald-700/60 shadow-xl">
             <BrandLogo
               logoUrl={initialLogo}
               appName={initialBrand.appName || WELCOME_SPLASH_MESSAGE}
-              sizeClassName="w-16 h-16"
+              sizeClassName="w-[72px] h-[72px]"
               textSizeClassName="text-2xl"
             />
           </div>
-          <h1 className="text-base sm:text-lg font-extrabold font-display tracking-tight text-[#064E3B] dark:text-emerald-200 mb-3">
-            {WELCOME_SPLASH_MESSAGE}
+          <h1 className="text-xl font-extrabold font-display tracking-[0.04em] text-[#064E3B] dark:text-emerald-100">
+            {splashTitle}
           </h1>
-          <Loader2 className="w-5 h-5 animate-spin text-[#047857] dark:text-emerald-400" />
+          <p className="mt-1 mb-4 text-xs font-semibold tracking-wide text-[#047857] dark:text-[#FDE68A]">
+            {WELCOME_SPLASH_TAGLINE}
+          </p>
+          <div className="w-36 h-1 rounded-full bg-emerald-900/12 dark:bg-emerald-400/15 overflow-hidden mb-2.5" aria-hidden="true">
+            <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-[#047857] via-[#D4AF37] to-[#0D9488] animate-[tmBootSweep_1.25s_cubic-bezier(0.4,0,0.2,1)_infinite]" />
+          </div>
+          <p className="text-[11px] font-medium text-slate-600 dark:text-emerald-200/80">
+            {SPLASH_STATUS_MESSAGE}
+          </p>
 
           {slowStartup && (
             <div
@@ -1611,7 +1631,7 @@ function AppContent() {
     const initialLogo =
       readCachedLogoDataUrl(initialBrand.logoUrl) ||
       initialBrand.logoUrl ||
-      '/pwa-192x192.png';
+      null;
     return (
       <div
         className="pearl-aurora-shell relative flex flex-col items-center justify-center min-h-screen bg-[#FAF8F3] dark:bg-[#071510] text-[#0F172A] dark:text-emerald-50 p-6 text-center overflow-hidden"
@@ -1622,16 +1642,19 @@ function AppContent() {
           <div className="flex justify-center">
             <BrandLogo
               logoUrl={initialLogo}
-              appName={initialBrand.appName || 'Kutumba Finance'}
+              appName={initialBrand.appName || 'TM Cashbook'}
               sizeClassName="w-14 h-14"
               textSizeClassName="text-xl"
             />
           </div>
           <div>
             <h2 className="text-base font-extrabold font-display text-[#064E3B] dark:text-emerald-100">
-              {initialBrand.appName || 'Kutumba Finance'}
+              {initialBrand.appName || 'TM Cashbook'}
             </h2>
-            <p className="text-xs mt-1.5 text-slate-600 dark:text-emerald-200/80 leading-relaxed">{error}</p>
+            <p className="text-[11px] font-semibold text-[#047857] dark:text-[#FDE68A] mt-0.5">
+              {WELCOME_SPLASH_TAGLINE}
+            </p>
+            <p className="text-xs mt-2 text-slate-600 dark:text-emerald-200/80 leading-relaxed">{error}</p>
           </div>
           <button
             type="button"
@@ -1819,7 +1842,7 @@ function AppContent() {
               <span className="font-bold text-[#064E3B] dark:text-emerald-200 truncate">{branding.appName}</span>
             </div>
             <p className="text-slate-500 dark:text-emerald-300/80 break-words">
-              {branding.footerText || 'Powered by TM Digits'}
+              {branding.footerText || 'Powered by TM Digital'}
             </p>
           </footer>
         </main>
@@ -1890,33 +1913,37 @@ function AppContent() {
       )}
 
       {/* First-Login Terms & Privacy Acceptance (Non-destructive for existing accounts) */}
-      <TermsPrivacyModal
-        isOpen={needsFirstLoginTerms}
-        mode="accept"
-        language={db?.settings?.language || 'en'}
-        isSaving={savingTerms}
-        onAccept={async () => {
-          if (!db || savingTerms) return;
-          setSavingTerms(true);
-          try {
-            const ts = getISTTimestamp();
-            markTermsAcceptedLocally(firebaseUser?.uid, ts);
-            await saveOnboardingState({
-              ...(db.settings.onboarding || { completed: true }),
-              termsAcceptedAt: ts,
-              termsVersion: CURRENT_TERMS_VERSION,
-              privacyPolicyVersion: CURRENT_TERMS_VERSION,
-              termsStatus: 'accepted',
-              termsUserId: firebaseUser?.uid,
-            });
-          } finally {
-            setSavingTerms(false);
-          }
-        }}
-        onDecline={async () => {
-          await logoutWorkspace();
-        }}
-      />
+      {needsFirstLoginTerms && (
+        <Suspense fallback={null}>
+          <TermsPrivacyModal
+            isOpen={needsFirstLoginTerms}
+            mode="accept"
+            language={db?.settings?.language || 'en'}
+            isSaving={savingTerms}
+            onAccept={async () => {
+              if (!db || savingTerms) return;
+              setSavingTerms(true);
+              try {
+                const ts = getISTTimestamp();
+                markTermsAcceptedLocally(firebaseUser?.uid, ts);
+                await saveOnboardingState({
+                  ...(db.settings.onboarding || { completed: true }),
+                  termsAcceptedAt: ts,
+                  termsVersion: CURRENT_TERMS_VERSION,
+                  privacyPolicyVersion: CURRENT_TERMS_VERSION,
+                  termsStatus: 'accepted',
+                  termsUserId: firebaseUser?.uid,
+                });
+              } finally {
+                setSavingTerms(false);
+              }
+            }}
+            onDecline={async () => {
+              await logoutWorkspace();
+            }}
+          />
+        </Suspense>
+      )}
 
       {/* Overdraft / Shortfall Confirmation Guard */}
       <Suspense fallback={null}>

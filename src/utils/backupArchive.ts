@@ -465,7 +465,7 @@ export async function inspectAndVerifyBackupBuffer(params: {
             hasRecoveryQuestion: false,
             recordCounts: emptyCounts,
             warnings,
-            errors: ['Invalid Kutumba Finance JSON backup structure.'],
+            errors: ['Invalid TM Cashbook JSON backup structure.'],
           },
           db: null,
           uploadFiles: [],

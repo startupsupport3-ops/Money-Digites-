@@ -105,7 +105,11 @@ import { evaluateAccountShortfall, OverdraftCheckResult } from '../utils/overdra
 import { createIsolatedDemoDatabase } from '../utils/demoData';
 import { answerAiCoachQuestion, computeAiCoachMetrics } from '../utils/aiCoachEngine';
 import { CsvImportCandidateRow } from '../utils/csvStatementImport';
-import { DEFAULT_BRANDING, mergeBrandingWithDefaults } from '../utils/branding';
+import {
+  DEFAULT_BRANDING,
+  mergeBrandingWithDefaults,
+  syncDocumentBrandingHead,
+} from '../utils/branding';
 import {
   ColdStartTransientError,
   CONNECTION_RETRY_MESSAGE,
@@ -1426,25 +1430,9 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     };
   }, [branding.logoUrl]);
 
-  // Sync document title, metadata & favicon dynamically when branding changes
+  // Sync document title, metadata, favicon & Apple touch icon dynamically when branding changes
   useEffect(() => {
-    const pageTitle = `${branding.appName} - ${branding.headerText}`;
-    document.title = pageTitle;
-
-    const ogTitle = document.querySelector('meta[property="og:title"]');
-    if (ogTitle) ogTitle.setAttribute('content', pageTitle);
-
-    const appleTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
-    if (appleTitle) appleTitle.setAttribute('content', branding.shortName);
-
-    const iconLink = document.querySelector<HTMLLinkElement>('link[rel="icon"][type="image/svg+xml"]');
-    if (iconLink) {
-      const candidate = branding.logoUrl || cachedLogoDataUrl || '/icon.svg';
-      const isSvg =
-        candidate.toLowerCase().endsWith('.svg') ||
-        candidate.startsWith('data:image/svg+xml');
-      iconLink.href = isSvg ? candidate : '/icon.svg';
-    }
+    syncDocumentBrandingHead(branding, cachedLogoDataUrl);
   }, [branding, cachedLogoDataUrl]);
 
   // Clean up stale dev service workers
@@ -3450,7 +3438,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       return {
         success: false,
         error:
-          'Google Redirect sign-in cannot run inside an embedded preview frame. Allow popups or open Kutumba Finance in a new browser tab.',
+          'Google Redirect sign-in cannot run inside an embedded preview frame. Allow popups or open TM Cashbook in a new browser tab.',
       };
     }
 
@@ -4515,24 +4503,8 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   };
 
   const uploadBrandingLogo = async (dataUrl: string, filename: string) => {
-    if (accountModeRef.current === 'firebase_user') {
-      const fUser = firebaseUserRef.current;
-      if (!fUser) return { success: false, error: 'Sign in required' };
-      try {
-        const blobRes = await fetch(dataUrl);
-        const blob = await blobRes.blob();
-        const fileObj = new File([blob], filename || 'logo.png', {
-          type: blob.type || 'image/png',
-        });
-        const uploaded = await saveUserCompressedAttachment(fUser.uid, fileObj, 'branding_logo');
-        return { success: true, logoUrl: uploaded.url };
-      } catch (err: any) {
-        return { success: false, error: err?.message || 'Logo upload failed' };
-      }
-    }
-
-    if (!authToken) {
-      return { success: false, error: 'Admin login required to upload logo' };
+    if (accountModeRef.current !== 'admin' || !authToken) {
+      return { success: false, error: 'Master Admin login required to upload application logo' };
     }
     try {
       const res = await fetch('/api/finance/branding/logo', {
@@ -4561,38 +4533,8 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     nextBranding: Partial<BrandingSettings>,
     pendingLogoDataUrl?: string | null
   ) => {
-    if (accountModeRef.current === 'firebase_user') {
-      const merged = mergeBrandingWithDefaults(
-        { ...(dbRef.current?.settings.branding || {}), ...nextBranding },
-        nextBranding.appName || dbRef.current?.settings.appTitle
-      );
-      const res = await performMutation(
-        'update_branding',
-        { branding: merged },
-        '/api/finance/branding',
-        'POST'
-      );
-      if (!res.success) {
-        return { success: false, error: res.error || 'Failed to save branding to Firebase' };
-      }
-      try {
-        localStorage.setItem(BRANDING_CACHE_KEY, JSON.stringify(merged));
-        if (!merged.logoUrl) {
-          localStorage.removeItem(BRANDING_LOGO_CACHE_KEY);
-          setCachedLogoDataUrl(null);
-        } else if (pendingLogoDataUrl) {
-          localStorage.setItem(
-            BRANDING_LOGO_CACHE_KEY,
-            JSON.stringify({ url: merged.logoUrl, dataUrl: pendingLogoDataUrl })
-          );
-          setCachedLogoDataUrl(pendingLogoDataUrl);
-        }
-      } catch {}
-      return { success: true, branding: merged };
-    }
-
-    if (!authToken) {
-      return { success: false, error: 'Admin login required to save branding' };
+    if (accountModeRef.current !== 'admin' || !authToken) {
+      return { success: false, error: 'Master Admin login required to save branding' };
     }
     try {
       const res = await fetch('/api/finance/branding', {
@@ -4646,21 +4588,8 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   };
 
   const resetBranding = async () => {
-    if (accountModeRef.current === 'firebase_user') {
-      const res = await performMutation('reset_branding', {}, '/api/finance/branding/reset', 'POST');
-      if (!res.success) {
-        return { success: false, error: res.error || 'Failed to reset branding' };
-      }
-      try {
-        localStorage.setItem(BRANDING_CACHE_KEY, JSON.stringify(DEFAULT_BRANDING));
-        localStorage.removeItem(BRANDING_LOGO_CACHE_KEY);
-      } catch {}
-      setCachedLogoDataUrl(null);
-      return { success: true, branding: { ...DEFAULT_BRANDING } };
-    }
-
-    if (!authToken) {
-      return { success: false, error: 'Admin login required to reset branding' };
+    if (accountModeRef.current !== 'admin' || !authToken) {
+      return { success: false, error: 'Master Admin login required to reset branding' };
     }
     try {
       const res = await fetch('/api/finance/branding/reset', {
@@ -6197,7 +6126,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   }> => {
     const fUser = firebaseUserRef.current;
     if (!fUser) {
-      return { success: false, error: 'Sign in with your Kutumba account first.' };
+      return { success: false, error: 'Sign in with your TM Cashbook account first.' };
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return { success: false, error: 'Internet connection is required to authorize Google Drive.' };
@@ -6265,7 +6194,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   }> => {
     const fUser = firebaseUserRef.current;
     if (!fUser || !dbRef.current) {
-      return { success: false, error: 'Sign in with your Kutumba account first.' };
+      return { success: false, error: 'Sign in with your TM Cashbook account first.' };
     }
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return { success: false, error: 'Internet is offline. Cannot upload to Google Drive right now.' };

@@ -97,7 +97,7 @@ export async function signInToGoogleDrive(): Promise<{
     const code = String(err?.code || '');
     if (code === 'auth/popup-blocked') {
       throw new Error(
-        'Popup blocked by browser. Please allow popups for this site or open Kutumba Finance in a direct browser tab and click Connect Google Drive again.'
+        'Popup blocked by browser. Please allow popups for this site or open TM Cashbook in a direct browser tab and click Connect Google Drive again.'
       );
     }
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
@@ -106,7 +106,7 @@ export async function signInToGoogleDrive(): Promise<{
     if (code === 'auth/unauthorized-domain') {
       const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
       throw new Error(
-        `Domain "${host}" is not authorized in Firebase Authentication. Open Kutumba Finance from the authorized preview URL or add "${host}" to Firebase Authorized Domains.`
+        `Domain "${host}" is not authorized in Firebase Authentication. Open TM Cashbook from the authorized preview URL or add "${host}" to Firebase Authorized Domains.`
       );
     }
     throw err;

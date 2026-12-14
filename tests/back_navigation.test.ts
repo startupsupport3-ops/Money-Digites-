@@ -319,7 +319,7 @@ test('ExitConfirmModal matches exact copy, options, localization, and Emerald Lu
     'utf8'
   );
 
-  assert.ok(modalTsx.includes('Do you want to exit Kutumba Finance?'));
+  assert.ok(modalTsx.includes('Do you want to exit TM Cashbook?'));
   assert.ok(modalTsx.includes('No, Stay'));
   assert.ok(modalTsx.includes('Yes, Exit'));
   assert.ok(modalTsx.includes('data-testid="exit-confirm-modal"'));

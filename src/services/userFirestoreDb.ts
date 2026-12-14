@@ -2955,7 +2955,7 @@ export async function verifyUserCloudBackup(
 
   if (errors.length === 0 && resolvedSnapshot && !isValidKutumbaBackupShape(resolvedSnapshot)) {
     integrityFailureReason = 'invalid_schema';
-    errors.push('Backup payload is missing required Kutumba Finance collections or settings.');
+    errors.push('Backup payload is missing required TM Cashbook collections or settings.');
   }
 
   if (
@@ -3477,7 +3477,7 @@ export async function verifyAndParseUserUploadFile(params: {
 
   if (parsedSnapshot && !isValidKutumbaBackupShape(parsedSnapshot)) {
     integrityFailureReason = integrityFailureReason || 'invalid_schema';
-    errors.push('Backup JSON is missing required Kutumba Finance collections (bankAccounts, rentalHouses, incomes, expenses, settings).');
+    errors.push('Backup JSON is missing required TM Cashbook collections (bankAccounts, rentalHouses, incomes, expenses, settings).');
   }
 
   if (currentUserId && backupUserId && backupUserId !== currentUserId) {

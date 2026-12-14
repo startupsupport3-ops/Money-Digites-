@@ -164,6 +164,15 @@
   }
 }
 
+@keyframes tmBootSweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
 @layer utilities {
   .safe-bottom {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));

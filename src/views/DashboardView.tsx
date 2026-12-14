@@ -466,7 +466,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const senderDisplayName =
     firebaseUser?.displayName ||
     (firebaseUser?.email ? firebaseUser.email.split('@')[0] : '') ||
-    'Kutumba Member';
+    'TM Cashbook Member';
 
   const visibleChittis = visibleDb.chittis || [];
   const chittiSummaries = visibleChittis.map((c) => computeChittiSummary(c));

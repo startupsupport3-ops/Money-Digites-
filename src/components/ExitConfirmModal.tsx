@@ -57,11 +57,11 @@ export const ExitConfirmModal: React.FC<ExitConfirmModalProps> = ({
                 id="kutumba-exit-confirm-title"
                 className="text-base font-extrabold font-display tracking-tight text-[#173B32] leading-snug"
               >
-                Do you want to exit Kutumba Finance?
+                Do you want to exit TM Cashbook?
               </h2>
               {language === 'kn' && (
                 <p className="text-xs font-semibold text-[#087F5B] mt-0.5">
-                  ಕುಟುಂಬ ಫೈನಾನ್ಸ್‌ನಿಂದ ಹೊರಹೋಗಲು ಬಯಸುವಿರಾ?
+                  ಟಿಎಂ ಕ್ಯಾಶ್‌ಬುಕ್‌ನಿಂದ ಹೊರಹೋಗಲು ಬಯಸುವಿರಾ?
                 </p>
               )}
             </div>

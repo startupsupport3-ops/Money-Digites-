@@ -272,7 +272,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 dark:bg-slate-950/75 p-3 sm:p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
-      aria-label="Kutumba Guided Onboarding"
+      aria-label="TM Cashbook Guided Onboarding"
       data-testid="onboarding-wizard-modal"
     >
       <div className="w-full max-w-2xl rounded-2xl bg-[#FAF8F3] dark:bg-[#0D201A] border border-emerald-900/15 dark:border-emerald-700/45 shadow-2xl overflow-hidden flex flex-col max-h-[92dvh] animate-modal-enter">
@@ -284,7 +284,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
             </div>
             <div className="min-w-0">
               <h2 className="text-sm sm:text-base font-extrabold truncate">
-                {translate('onboarding.title', 'Kutumba Finance Guided Setup')}
+                {translate('onboarding.title', 'TM Cashbook Guided Setup')}
               </h2>
               <p className="text-xs text-emerald-100 truncate">
                 Step {step} of {TOTAL_ONBOARDING_STEPS} • {activeStepMeta.title}
@@ -596,7 +596,7 @@ export const OnboardingWizard: React.FC<OnboardingWizardProps> = ({
                   11. Choose Your Preferred Language
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-emerald-200/80 mt-1">
-                  Switch Kutumba Finance cleanly across English, Kannada, Telugu, and Tamil while keeping all numbers and your custom category names intact:
+                  Switch TM Cashbook cleanly across English, Kannada, Telugu, and Tamil while keeping all numbers and your custom category names intact:
                 </p>
               </div>
               <div className="grid grid-cols-2 gap-2.5">

@@ -1222,7 +1222,7 @@ export const VehicleFuelTab: React.FC<VehicleFuelTabProps> = ({
                   </span>
                   <span className="block text-[11px] text-slate-600 mt-0.5">
                     {recordAsExpense
-                      ? `1-to-1 Kutumba Expense (${
+                      ? `1-to-1 TM Cashbook Expense (${
                           isCashSelected ? 'Cash' : `${paymentMethod} • ${selectedAccount?.name || 'Bank'}`
                         })`
                       : 'Save mileage/fuel record only'}
@@ -1718,7 +1718,7 @@ export const VehicleFuelTab: React.FC<VehicleFuelTabProps> = ({
                               recordName: `${logVeh?.name || 'Vehicle'} • ${log.quantity} ${logUnit} (${log.date})`,
                               amount: log.totalAmount,
                               balanceImpactNote: log.linkedExpenseId
-                                ? 'Deleting reverses the linked Kutumba Expense and refunds the bank/cash account.'
+                                ? 'Deleting reverses the linked TM Cashbook Expense and refunds the bank/cash account.'
                                 : undefined,
                             })
                           }

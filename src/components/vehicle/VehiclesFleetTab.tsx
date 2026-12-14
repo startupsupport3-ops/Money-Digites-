@@ -379,7 +379,7 @@ export const VehiclesFleetTab: React.FC<VehiclesFleetTabProps> = ({
                       entityType: 'Vehicle Profile & History',
                       recordName: `${v.name} (${v.registrationNumber || v.vehicleType})`,
                       balanceImpactNote:
-                        'Deleting permanently removes this vehicle, its trips, fuel logs, maintenance logs, schedules, documents, and linked Kutumba expense deductions. Use "Mark Sold" instead to preserve history.',
+                        'Deleting permanently removes this vehicle, its trips, fuel logs, maintenance logs, schedules, documents, and linked TM Cashbook expense deductions. Use "Mark Sold" instead to preserve history.',
                     })
                   }
                   className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50"

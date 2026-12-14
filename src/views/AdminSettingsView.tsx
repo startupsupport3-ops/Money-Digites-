@@ -2775,7 +2775,7 @@ export const AdminSettingsView: React.FC<AdminSettingsViewProps> = ({
               </div>
               <div>
                 <h3 className="font-extrabold text-slate-900 text-base">
-                  {firebaseUser?.displayName || firebaseUser?.email || 'Kutumba Finance Account'}
+                  {firebaseUser?.displayName || firebaseUser?.email || 'TM Cashbook Account'}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {firebaseUser?.email || 'Cloud Workspace'} · {db.settings.workspaceMode === 'family' ? 'Family Mode' : 'Personal Mode'}

@@ -12,7 +12,7 @@ interface ReferFriendModalProps {
 export const ReferFriendModal: React.FC<ReferFriendModalProps> = ({
   isOpen,
   onClose,
-  appName = 'Kutumba Finance',
+  appName = 'TM Cashbook',
   senderName,
 }) => {
   const [copied, setCopied] = useState(false);
@@ -21,12 +21,12 @@ export const ReferFriendModal: React.FC<ReferFriendModalProps> = ({
     if (typeof window !== 'undefined' && window.location?.origin) {
       return window.location.origin;
     }
-    return 'https://kutumba.finance';
+    return 'https://tmcashbook.app';
   }, []);
 
   const inviteMessage = useMemo(() => {
     const byLine = senderName ? `${senderName} invited you to try ` : 'Try ';
-    return `${byLine}${appName} — a clean, private Indian family finance manager for household budgets, bank & cash balances, Chitty, loans, rent, and vehicle tracking.\n\nJoin here: ${shareUrl}`;
+    return `${byLine}${appName} (Powered by TM Digital) — a clean, private personal & family cashbook for household budgets, bank & cash balances, Chitty, loans, rent, and vehicle tracking.\n\nJoin here: ${shareUrl}`;
   }, [appName, senderName, shareUrl]);
 
   if (!isOpen || typeof document === 'undefined') return null;
@@ -70,8 +70,8 @@ export const ReferFriendModal: React.FC<ReferFriendModalProps> = ({
   };
 
   const whatsappHref = `https://wa.me/?text=${encodeURIComponent(inviteMessage)}`;
-  const mailtoHref = `mailto:?subject=${encodeURIComponent(`Try ${appName} for Family Finance`)}&body=${encodeURIComponent(inviteMessage)}`;
-  const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(`Try ${appName} for Family Finance`)}&body=${encodeURIComponent(inviteMessage)}`;
+  const mailtoHref = `mailto:?subject=${encodeURIComponent(`Try ${appName} — Powered by TM Digital`)}&body=${encodeURIComponent(inviteMessage)}`;
+  const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(`Try ${appName} — Powered by TM Digital`)}&body=${encodeURIComponent(inviteMessage)}`;
 
   const modalContent = (
     <div

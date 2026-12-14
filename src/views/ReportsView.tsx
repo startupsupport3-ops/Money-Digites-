@@ -728,8 +728,8 @@ export const ReportsView: React.FC = () => {
       table.headers,
       ...table.rows,
     ];
-    const csvContent = buildSafeCsvContent(['Kutumba Finance Export', 'Details'], metaRows);
-    const slug = (branding.shortName || 'kutumba').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    const csvContent = buildSafeCsvContent([`${branding.appName || 'TM Cashbook'} Export`, 'Details'], metaRows);
+    const slug = (branding.shortName || 'tm_cashbook').toLowerCase().replace(/[^a-z0-9]+/g, '_');
     triggerTextFileDownload(
       csvContent,
       `${slug}_${reportType}_${selectedMonth}.csv`,
@@ -761,7 +761,7 @@ export const ReportsView: React.FC = () => {
       });
     }
     const xml = buildExcelWorkbookXml(sheets);
-    const slug = (branding.shortName || 'kutumba').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    const slug = (branding.shortName || 'tm_cashbook').toLowerCase().replace(/[^a-z0-9]+/g, '_');
     triggerTextFileDownload(
       xml,
       `${slug}_${reportType}_${selectedMonth}.xls`,

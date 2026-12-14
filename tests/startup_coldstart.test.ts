@@ -6,7 +6,9 @@ import {
   CONNECTION_RETRY_MESSAGE,
   ColdStartTransientError,
   SLOW_SERVER_MESSAGE,
+  SPLASH_STATUS_MESSAGE,
   WELCOME_SPLASH_MESSAGE,
+  WELCOME_SPLASH_TAGLINE,
   isTransientStartupError,
   parseJsonResponseSafe,
   sanitizeCustomerErrorMessage,
@@ -113,14 +115,19 @@ test('waitForServerReadiness recovers smoothly after simulated cold-start 503 HT
 });
 
 test('Customer splash screen, slow notice, SW 5xx fallback, fast startup, and zero technical leaks are wired correctly', () => {
-  assert.equal(WELCOME_SPLASH_MESSAGE, 'Kutumba Family Finance');
+  assert.equal(WELCOME_SPLASH_MESSAGE, 'TM Cashbook');
+  assert.equal(WELCOME_SPLASH_TAGLINE, 'Powered by TM Digital');
+  assert.equal(SPLASH_STATUS_MESSAGE, 'Preparing your secure cashbook...');
   assert.equal(
     CONNECTION_RETRY_MESSAGE,
-    'Kutumba is temporarily unavailable. Please try again.'
+    'TM Cashbook is temporarily unavailable. Please try again.'
   );
 
   const indexHtml = fs.readFileSync(path.join(ROOT_DIR, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes(WELCOME_SPLASH_MESSAGE));
+  assert.ok(indexHtml.includes('TM CASHBOOK'));
+  assert.ok(indexHtml.includes(WELCOME_SPLASH_TAGLINE));
+  assert.ok(indexHtml.includes(SPLASH_STATUS_MESSAGE));
+  assert.ok(indexHtml.includes('<svg'));
   assert.ok(indexHtml.includes('/pwa-192x192.png'));
 
   const swTs = fs.readFileSync(path.join(ROOT_DIR, 'src', 'sw.ts'), 'utf8');
@@ -129,6 +136,8 @@ test('Customer splash screen, slow notice, SW 5xx fallback, fast startup, and ze
 
   const appTsx = fs.readFileSync(path.join(ROOT_DIR, 'src', 'App.tsx'), 'utf8');
   assert.ok(appTsx.includes('WELCOME_SPLASH_MESSAGE'));
+  assert.ok(appTsx.includes('WELCOME_SPLASH_TAGLINE'));
+  assert.ok(appTsx.includes('SPLASH_STATUS_MESSAGE'));
   assert.ok(appTsx.includes('SLOW_SERVER_MESSAGE'));
   assert.equal(appTsx.includes('Database Connection Notice'), false);
   assert.equal(appTsx.includes('Connecting to private database'), false);

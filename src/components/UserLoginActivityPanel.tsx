@@ -554,7 +554,7 @@ export const UserLoginActivityPanel: React.FC<UserLoginActivityPanelProps> = ({
     ]);
     triggerTextFileDownload(
       xls,
-      `kutumba-master-admin-usage-${todayIST}.xls`,
+      `tm-cashbook-master-admin-usage-${todayIST}.xls`,
       'application/vnd.ms-excel'
     );
   };
@@ -562,7 +562,7 @@ export const UserLoginActivityPanel: React.FC<UserLoginActivityPanelProps> = ({
   const handleExportPdf = () => {
     if (!report || !authorized) return;
     exportMasterAdminActivityPdf({
-      title: 'Kutumba Finance – Master Admin Activity & Usage Report',
+      title: 'TM Cashbook – Master Admin Activity & Usage Report',
       generatedAtLabel: formatISTDateTimeDisplay(report.generatedAt),
       filterLabel: `${report.appliedFilters.fromDate} to ${report.appliedFilters.toDate}`,
       summaryLines: [

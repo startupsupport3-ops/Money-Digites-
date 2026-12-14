@@ -8,6 +8,7 @@ import { createServer as createViteServer } from 'vite';
 import { FamilyFinanceDB, AdminSettings, AuditLog } from './src/types/finance';
 import {
   DEFAULT_BRANDING,
+  buildWebManifestPayload,
   mergeBrandingWithDefaults,
   normalizeBrandingInput,
   validateLogoFileMeta,
@@ -1163,11 +1164,12 @@ async function startServer() {
     });
   });
 
-  // Public static serving ONLY for branding logos used on sign-in screen
+  // Public static serving ONLY for branding logos used on sign-in screen & PWA manifest
   app.use(
     '/api/uploads/branding',
     (req: Request, res: Response, next: NextFunction) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Access-Control-Allow-Origin', '*');
       if (req.path.toLowerCase().endsWith('.svg')) {
         res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline';");
       }
@@ -1428,9 +1430,30 @@ async function startServer() {
 
       let fileBuffer: Buffer = buffer;
       let ext = 'png';
-      if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') ext = 'jpg';
-      else if (mimeType === 'image/webp') ext = 'webp';
-      else if (mimeType === 'image/svg+xml') {
+      if (mimeType === 'image/png') {
+        const isPng =
+          buffer.length >= 8 &&
+          buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+        if (!isPng) {
+          return res.status(400).json({ error: 'Invalid PNG image file header.' });
+        }
+      } else if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') {
+        ext = 'jpg';
+        const isJpeg =
+          buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+        if (!isJpeg) {
+          return res.status(400).json({ error: 'Invalid JPEG image file header.' });
+        }
+      } else if (mimeType === 'image/webp') {
+        ext = 'webp';
+        const isWebp =
+          buffer.length >= 12 &&
+          buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          buffer.subarray(8, 12).toString('ascii') === 'WEBP';
+        if (!isWebp) {
+          return res.status(400).json({ error: 'Invalid WEBP image file header.' });
+        }
+      } else if (mimeType === 'image/svg+xml') {
         ext = 'svg';
         const svgResult = sanitizeSvgContent(buffer.toString('utf-8'));
         if (!svgResult.safe) {
@@ -1440,11 +1463,15 @@ async function startServer() {
       }
 
       const safeFilename = `brand_logo_${Date.now()}_${crypto.randomBytes(4).toString('hex')}.${ext}`;
-      const filePath = path.join(BRANDING_UPLOADS_DIR, safeFilename);
+      const brandingRoot = path.resolve(BRANDING_UPLOADS_DIR);
+      const filePath = path.resolve(brandingRoot, safeFilename);
+      if (!filePath.startsWith(brandingRoot + path.sep)) {
+        return res.status(400).json({ error: 'Invalid branding upload target path.' });
+      }
       fs.writeFileSync(filePath, fileBuffer);
 
       const logoUrl = `/api/uploads/branding/${safeFilename}`;
-      addAuditLog('create', 'Branding Logo', `Uploaded branding logo: ${filename || safeFilename}`);
+      addAuditLog('create', 'Branding Logo', `Uploaded branding logo: ${safeFilename}`);
       res.json({ success: true, logoUrl, filename: safeFilename });
     } catch (err) {
       console.error('Branding logo upload error:', err);
@@ -2728,7 +2755,7 @@ async function startServer() {
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Kutumba Finance — Google Drive Authorization</title>
+    <title>TM Cashbook — Google Drive Authorization</title>
     <style>
       body { font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; color: #0f172a; display: flex; min-height: 100vh; align-items: center; justify-content: center; margin: 0; padding: 16px; }
       .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 24px; max-width: 420px; width: 100%; box-shadow: 0 10px 25px rgba(15,23,42,0.08); text-align: center; }
@@ -4660,7 +4687,7 @@ async function startServer() {
       try {
         const ai = new GoogleGenAI({ apiKey });
         const prompt = [
-          'You are Kutumba Family & Business Finance Coach — clear, warm, practical, and easy to understand for a non-technical user.',
+          'You are TM Cashbook Finance Coach — clear, warm, practical, and easy to understand for a non-technical user.',
           lang === 'kn'
             ? 'Respond strictly in natural, simple Kannada (ಕನ್ನಡ) using INR (₹) numbers.'
             : 'Respond strictly in simple, plain English using INR (₹) numbers.',
@@ -4744,31 +4771,18 @@ async function startServer() {
     next(err);
   });
 
-  // Dynamic PWA Web App Manifest reflecting saved branding
+  // Dynamic PWA Web App Manifest reflecting saved branding & custom logo
   app.get('/manifest.webmanifest', (_req: Request, res: Response) => {
     const branding = mergeBrandingWithDefaults(db.settings.branding, db.settings.appTitle);
-    const appName = (branding.appName || 'Kutumba Finance').trim() || 'Kutumba Finance';
-    const shortName = ((branding.shortName || 'Kutumba').trim() || 'Kutumba').slice(0, 12);
-    const icons: any[] = [
-      { src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
-      { src: '/pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
-      { src: '/pwa-maskable-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'maskable' },
-      { src: '/pwa-maskable-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-    ];
-    const manifestPayload = {
-      id: '/',
-      name: appName,
-      short_name: shortName,
-      description: `${appName} - Private family finance management app.`,
-      lang: 'en',
-      theme_color: '#059669',
-      background_color: '#f8fafc',
-      display: 'standalone',
-      start_url: '/',
-      scope: '/',
-      prefer_related_applications: false,
-      icons,
-    };
+    let hasCustomLogoFile = Boolean(branding.logoUrl);
+    if (branding.logoUrl && branding.logoUrl.startsWith('/api/uploads/branding/')) {
+      const requestedName = path.basename(branding.logoUrl.split('?')[0]);
+      const brandingRoot = path.resolve(BRANDING_UPLOADS_DIR);
+      const targetPath = path.resolve(brandingRoot, requestedName);
+      hasCustomLogoFile =
+        targetPath.startsWith(brandingRoot + path.sep) && fs.existsSync(targetPath);
+    }
+    const manifestPayload = buildWebManifestPayload(branding, { hasCustomLogoFile });
     res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Cache-Control', 'no-cache');
@@ -4854,7 +4868,7 @@ async function startServer() {
   let backupSchedulerTimer: NodeJS.Timeout | null = null;
   let adminEmailSchedulerTimer: NodeJS.Timeout | null = null;
   const server = app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Kutumba Family Finance Server running on http://0.0.0.0:${PORT}`);
+    console.log(`TM Cashbook (Powered by TM Digital) Server running on http://0.0.0.0:${PORT}`);
     backupSchedulerTimer = startDailyBackupScheduler({
       getDb: () => db,
       dataDir: DATA_DIR,

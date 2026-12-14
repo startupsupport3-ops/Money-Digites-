@@ -27,8 +27,8 @@ test('Master Admin M portal login entry & strict RBAC isolation checks', () => {
     'utf-8'
   );
 
-  // App.tsx keeps M button near Powered by TM Digits and opens verification modal
-  assert.match(appSrc, /Powered by TM Digits[\s\S]*data-testid="master-admin-entry-btn"/);
+  // App.tsx keeps M button near Powered by TM Digital and opens verification modal
+  assert.match(appSrc, /Powered by TM Digital[\s\S]*data-testid="master-admin-entry-btn"/);
   assert.match(appSrc, /data-testid="master-admin-verify-modal"/);
   assert.match(appSrc, /portal:\s*'master_admin'/);
   assert.match(appSrc, /accountMode === 'admin' && isAdmin && masterAdminActive[\s\S]*<MasterAdminShell \/>/);
@@ -45,13 +45,26 @@ test('Master Admin M portal login entry & strict RBAC isolation checks', () => {
   assert.match(panelSrc, /data-testid="idle-timeout-select"/);
   assert.match(panelSrc, /<td colSpan=\{9\}[\s\S]*data-testid="customer-detail-panel"/);
 
-  // Server protects limits endpoint with requireAdmin & audits master_admin logins
+  // Server protects limits & branding endpoints with requireAdmin & audits master_admin logins
   assert.match(serverSrc, /app\.post\('\/api\/admin\/user-activity\/limits',\s*requireAdmin,/);
+  assert.match(serverSrc, /app\.post\('\/api\/finance\/branding\/logo',\s*requireAdmin,/);
+  assert.match(serverSrc, /app\.post\('\/api\/finance\/branding',\s*requireAdmin,/);
+  assert.match(serverSrc, /app\.post\('\/api\/finance\/branding\/reset',\s*requireAdmin,/);
   assert.match(serverSrc, /master_admin_login/);
   assert.match(serverSrc, /failed_master_admin_login/);
 
-  // Privacy isolation: monitoring UI components never access financial domain arrays
-  const combinedMonitoringUi = shellSrc + panelSrc + profileModalSrc;
+  // Master Admin portal exposes Logo & Branding Settings tab strictly inside Admin portal
+  assert.match(shellSrc, /data-testid="master-admin-tab-branding"/);
+  assert.match(shellSrc, /<BrandingSettingsPanel \/>/);
+
+  const brandingPanelSrc = fs.readFileSync(
+    path.join(process.cwd(), 'src/components/BrandingSettingsPanel.tsx'),
+    'utf-8'
+  );
+  assert.match(brandingPanelSrc, /if \(accountMode !== 'admin' \|\| !isAdmin\)\s*\{\s*return null;/);
+
+  // Privacy isolation: monitoring & Master Admin UI components never access financial domain arrays
+  const combinedMonitoringUi = shellSrc + panelSrc + profileModalSrc + brandingPanelSrc;
   for (const forbidden of ['bankAccounts', 'rentalHouses', 'chittis', 'moneyGiven']) {
     assert.equal(
       combinedMonitoringUi.includes(forbidden),

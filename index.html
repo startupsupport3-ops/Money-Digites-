@@ -3,27 +3,132 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <title>Kutumba Finance</title>
-    <meta name="description" content="Kutumba Finance — Private family and personal wealth ledger for bank & cash tracking, expenses, income, chitty, business, vehicles, and rent." />
-    <meta property="og:title" content="Kutumba Finance" />
-    <meta property="og:description" content="Private family and personal wealth ledger for bank & cash tracking, expenses, income, chitty, business, vehicles, and rent." />
+    <title>TM Cashbook — Powered by TM Digital</title>
+    <meta name="description" content="TM Cashbook (Powered by TM Digital) — Private personal and family cashbook for bank & cash balances, expenses, income, chitty, business, vehicles, and rent." />
+    <meta property="og:title" content="TM Cashbook — Powered by TM Digital" />
+    <meta property="og:description" content="Powered by TM Digital — Private personal and family cashbook for bank & cash tracking, expenses, income, chitty, business, vehicles, and rent." />
     <meta property="og:type" content="website" />
-    <!-- Pearl Aurora Luxury 5.0 palette tokens: Pearl Ivory #FAF8F3 / #FBF9F5, Emerald #047857 / #064E3B -->
     <meta name="theme-color" content="#047857" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Kutumba Finance" />
+    <meta name="apple-mobile-web-app-title" content="TM Cashbook" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
       rel="stylesheet"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@500;600;700&family=Noto+Sans+Kannada:wght@400;600;700&family=Noto+Sans+Tamil:wght@400;600;700&family=Noto+Sans+Telugu:wght@400;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap"
+        rel="stylesheet"
+      />
+    </noscript>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <style>
+      #tm-boot-splash {
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        text-align: center;
+        background:
+          radial-gradient(ellipse at 18% 12%, rgba(4, 120, 87, 0.14), transparent 55%),
+          radial-gradient(ellipse at 82% 88%, rgba(212, 175, 55, 0.14), transparent 52%),
+          #FBF9F5;
+        color: #064E3B;
+        font-family: 'Plus Jakarta Sans', 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      }
+      html.dark #tm-boot-splash {
+        background:
+          radial-gradient(ellipse at 18% 12%, rgba(16, 185, 129, 0.16), transparent 55%),
+          radial-gradient(ellipse at 82% 88%, rgba(212, 175, 55, 0.10), transparent 52%),
+          #071410;
+        color: #ECFDF5;
+      }
+      .tm-boot-card {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        animation: tmBootFade 260ms ease-out both;
+      }
+      .tm-boot-icon-wrap {
+        width: 72px;
+        height: 72px;
+        border-radius: 20px;
+        padding: 4px;
+        background: rgba(255, 255, 255, 0.92);
+        border: 1px solid rgba(212, 175, 55, 0.45);
+        box-shadow: 0 18px 40px -14px rgba(4, 120, 87, 0.28);
+        margin-bottom: 18px;
+      }
+      html.dark .tm-boot-icon-wrap {
+        background: rgba(15, 36, 29, 0.95);
+        border-color: rgba(212, 175, 55, 0.4);
+      }
+      .tm-boot-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 800;
+        letter-spacing: 0.04em;
+        line-height: 1.2;
+      }
+      .tm-boot-tagline {
+        margin: 4px 0 16px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        color: #047857;
+      }
+      html.dark .tm-boot-tagline {
+        color: #FDE68A;
+      }
+      .tm-boot-bar-track {
+        width: 148px;
+        height: 4px;
+        border-radius: 9999px;
+        background: rgba(4, 120, 87, 0.14);
+        overflow: hidden;
+        margin-bottom: 10px;
+      }
+      html.dark .tm-boot-bar-track {
+        background: rgba(110, 231, 183, 0.16);
+      }
+      .tm-boot-bar-fill {
+        width: 55%;
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #047857, #D4AF37, #0D9488);
+        animation: tmBootSweep 1.25s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+        will-change: transform;
+      }
+      .tm-boot-status {
+        margin: 0;
+        font-size: 11px;
+        font-weight: 500;
+        color: #475569;
+      }
+      html.dark .tm-boot-status {
+        color: rgba(167, 243, 208, 0.8);
+      }
+      @keyframes tmBootFade {
+        from { opacity: 0; transform: translateY(6px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+      @keyframes tmBootSweep {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(220%); }
+      }
+    </style>
     <script>
       try {
         if (window.localStorage) {
@@ -42,17 +147,44 @@
       } catch (e) {}
     </script>
   </head>
-  <body class="bg-[#FAF8F3] dark:bg-[#071410] text-[#0F172A] dark:text-emerald-50 antialiased selection:bg-[#0D9488] selection:text-white">
+  <body class="bg-[#FBF9F5] dark:bg-[#071410] text-[#0F172A] dark:text-emerald-50 antialiased selection:bg-[#0D9488] selection:text-white">
     <div id="root">
-      <div class="min-h-screen bg-[#FAF8F3] dark:bg-[#071410] bg-[radial-gradient(ellipse_at_top_left,_rgba(20,184,166,0.14),_transparent_55%),radial-gradient(ellipse_at_bottom_right,_rgba(124,58,237,0.10),_transparent_55%)] flex flex-col items-center justify-center p-6 text-center">
-        <div class="w-16 h-16 rounded-2xl bg-white/90 dark:bg-[#0F241D]/95 border border-[#E5E7EB] dark:border-emerald-800/60 shadow-lg ring-2 ring-[#D4AF37]/40 flex items-center justify-center overflow-hidden mb-4">
-          <img src="/pwa-192x192.png" alt="Kutumba Finance" class="w-full h-full object-contain p-1" />
+      <div id="tm-boot-splash" role="status" aria-label="TM Cashbook is starting">
+        <div class="tm-boot-card">
+          <div class="tm-boot-icon-wrap">
+            <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" aria-hidden="true">
+              <defs>
+                <linearGradient id="bootBg" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#053E2F" />
+                  <stop offset="55%" stop-color="#047857" />
+                  <stop offset="100%" stop-color="#0D9488" />
+                </linearGradient>
+                <linearGradient id="bootGold" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#FEF08A" />
+                  <stop offset="50%" stop-color="#FBBF24" />
+                  <stop offset="100%" stop-color="#C89B2B" />
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" rx="15" fill="url(#bootBg)" />
+              <rect x="13" y="11" width="38" height="42" rx="6" fill="#FAF8F3" />
+              <path d="M19 11H22.5V53H19C15.686 53 13 50.314 13 47V17C13 13.686 15.686 11 19 11Z" fill="#064E3B" />
+              <rect x="22" y="11" width="1.5" height="42" fill="url(#bootGold)" />
+              <path d="M40.5 11H45.5V20.5L43 18.2L40.5 20.5V11Z" fill="url(#bootGold)" />
+              <path d="M26 22.5H35.2V25.6H32.1V36.5H29.1V25.6H26V22.5Z" fill="#064E3B" />
+              <path d="M36.6 36.5V22.5H39.8L42.3 28.8L44.8 22.5H48V36.5H45.1V28.3L43 33.4H41.6L39.5 28.3V36.5H36.6Z" fill="#064E3B" />
+              <rect x="26" y="40.5" width="21" height="2" rx="1" fill="#047857" fill-opacity="0.3" />
+              <rect x="26" y="44.8" width="14" height="2" rx="1" fill="url(#bootGold)" />
+              <circle cx="48" cy="46.5" r="7.5" fill="url(#bootGold)" stroke="#064E3B" stroke-width="1.4" />
+              <path d="M45.3 43.2H50.7V44.4H48.7C49.6 44.7 50.1 45.4 50.1 46.3C50.1 47.4 49.2 48.2 47.8 48.4L50 50.3H48.2L45.7 48.2V47.1H47.3C48.1 47.1 48.6 46.7 48.6 46.1C48.6 45.5 48.1 45.1 47.3 45.1H45.3V43.2Z" fill="#064E3B" />
+            </svg>
+          </div>
+          <h1 class="tm-boot-title">TM CASHBOOK</h1>
+          <p class="tm-boot-tagline">Powered by TM Digital</p>
+          <div class="tm-boot-bar-track" aria-hidden="true">
+            <div class="tm-boot-bar-fill"></div>
+          </div>
+          <p class="tm-boot-status">Preparing your secure cashbook...</p>
         </div>
-        <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-[#064E3B] dark:text-emerald-200 mb-1">
-          Kutumba Finance
-        </h1>
-        <p class="text-xs font-medium text-slate-500 dark:text-emerald-300/80 mb-3">Kutumba Family Finance</p>
-        <div class="w-5 h-5 rounded-full border-2 border-emerald-200 dark:border-emerald-900 border-t-[#047857] dark:border-t-emerald-400 animate-spin"></div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

@@ -474,7 +474,7 @@ export const VehicleMaintenanceTab: React.FC<VehicleMaintenanceTabProps> = ({
                         recordName: `${vehMap.get(log.vehicleId)?.name || 'Vehicle'} • ${log.categories.join(', ')}`,
                         amount: log.totalCost,
                         balanceImpactNote: log.linkedExpenseId
-                          ? 'Deleting reverses the linked Kutumba Expense and refunds the bank/cash account.'
+                          ? 'Deleting reverses the linked TM Cashbook Expense and refunds the bank/cash account.'
                           : undefined,
                       })
                     }
@@ -507,7 +507,7 @@ export const VehicleMaintenanceTab: React.FC<VehicleMaintenanceTabProps> = ({
           subtitle={
             modalMode === 'make_service'
               ? 'Marks selected pending rules complete, sets next due KM/Date & syncs expense'
-              : 'Multi-job costs, parts + labour + charges, workshop details & Kutumba Expense sync'
+              : 'Multi-job costs, parts + labour + charges, workshop details & TM Cashbook Expense sync'
           }
           footer={
             <div className="flex gap-2">
@@ -945,7 +945,7 @@ export const VehicleMaintenanceTab: React.FC<VehicleMaintenanceTabProps> = ({
                   onChange={(e) => setRecordAsExpense(e.target.checked)}
                   className="h-4 w-4 rounded border-slate-300 text-[#087F5B]"
                 />
-                <span>Sync 1-to-1 to Kutumba Finance Expenses</span>
+                <span>Sync 1-to-1 to TM Cashbook Expenses</span>
               </label>
 
               <VehicleAttachmentInput

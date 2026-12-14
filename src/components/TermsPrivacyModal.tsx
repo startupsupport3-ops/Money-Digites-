@@ -14,49 +14,21 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react';
-import type { LanguageCode, OnboardingState } from '../types/finance';
+import type { LanguageCode } from '../types/finance';
 import { translateText } from '../utils/i18n';
+import {
+  CURRENT_TERMS_VERSION,
+  CURRENT_PRIVACY_POLICY_VERSION,
+  hasAcceptedTerms,
+  markTermsAcceptedLocally,
+} from '../utils/termsHelpers';
 
-export const CURRENT_TERMS_VERSION = '2026-12';
-export const CURRENT_PRIVACY_POLICY_VERSION = '2026-12';
-const TERMS_LOCAL_CACHE_PREFIX = 'kutumba_terms_accepted_';
-
-export function hasAcceptedTerms(
-  onboarding?: OnboardingState | null,
-  userId?: string | null,
-): boolean {
-  if (onboarding?.termsStatus === 'declined') {
-    return false;
-  }
-  if (onboarding?.termsAcceptedAt && String(onboarding.termsAcceptedAt).trim().length > 0) {
-    return true;
-  }
-  const cleanUid = String(userId || '').trim();
-  if (cleanUid && typeof window !== 'undefined') {
-    try {
-      const cached = window.localStorage.getItem(`${TERMS_LOCAL_CACHE_PREFIX}${cleanUid}`);
-      if (cached && cached.trim().length > 0) {
-        return true;
-      }
-    } catch {
-      // Ignore storage read error
-    }
-  }
-  return false;
-}
-
-export function markTermsAcceptedLocally(userId?: string | null, acceptedAt?: string): void {
-  const cleanUid = String(userId || '').trim();
-  if (!cleanUid || typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(
-      `${TERMS_LOCAL_CACHE_PREFIX}${cleanUid}`,
-      acceptedAt || new Date().toISOString(),
-    );
-  } catch {
-    // Ignore storage write error
-  }
-}
+export {
+  CURRENT_TERMS_VERSION,
+  CURRENT_PRIVACY_POLICY_VERSION,
+  hasAcceptedTerms,
+  markTermsAcceptedLocally,
+};
 
 interface TermsPrivacyModalProps {
   isOpen: boolean;
@@ -126,7 +98,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 {t('terms.title', 'Terms of Service & Privacy Policy')}
               </h2>
               <p className="text-xs text-slate-600 dark:text-emerald-200/75">
-                Kutumba Finance • India Legal Framework • Terms v{CURRENT_TERMS_VERSION} • Privacy v{CURRENT_PRIVACY_POLICY_VERSION}
+                TM Cashbook • India Legal Framework • Terms v{CURRENT_TERMS_VERSION} • Privacy v{CURRENT_PRIVACY_POLICY_VERSION}
               </p>
             </div>
           </div>
@@ -152,7 +124,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
             <div className="rounded-xl border border-emerald-700/20 bg-emerald-50/90 px-4 py-3 text-xs sm:text-sm text-emerald-900 dark:border-emerald-600/35 dark:bg-emerald-950/60 dark:text-emerald-100">
               {t(
                 'terms.acceptBanner',
-                'Please review and accept the Kutumba Finance Terms of Service and Privacy Policy to continue using your workspace. Your existing records and balances remain completely intact.'
+                'Please review and accept the TM Cashbook Terms of Service and Privacy Policy to continue using your workspace. Your existing records and balances remain completely intact.'
               )}
             </div>
           )}
@@ -175,10 +147,10 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
             </h3>
             <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm">
               <li>
-                <strong>Bookkeeping Utility Only:</strong> Kutumba Finance provides personal, household, and small-proprietor financial ledger tools for tracking expenses, income, bank/cash balances, Chitty groups, loans, rentals, vehicles, and reminders.
+                <strong>Bookkeeping Utility Only:</strong> TM Cashbook provides personal, household, and small-proprietor financial ledger tools for tracking expenses, income, bank/cash balances, Chitty groups, loans, rentals, vehicles, and reminders.
               </li>
               <li>
-                <strong>Not Regulated Financial, Tax, or Legal Advice:</strong> Calculations, summaries, and smart insights inside the application are informational only. Kutumba Finance is not a bank, NBFC, SEBI-registered adviser, or chartered accountancy service.
+                <strong>Not Regulated Financial, Tax, or Legal Advice:</strong> Calculations, summaries, and smart insights inside the application are informational only. TM Cashbook is not a bank, NBFC, SEBI-registered adviser, or chartered accountancy service.
               </li>
             </ul>
           </section>
@@ -262,7 +234,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
             </h3>
             <ul className="list-disc pl-5 space-y-1.5 text-xs sm:text-sm">
               <li>
-                <strong>Limitation of Liability:</strong> To the maximum extent permitted under Indian law, Kutumba Finance and its operators shall not be liable for indirect, incidental, or consequential damages resulting from user entry errors, lost backup passwords, third-party outages, or unauthorized device access.
+                <strong>Limitation of Liability:</strong> To the maximum extent permitted under Indian law, TM Cashbook and its operators shall not be liable for indirect, incidental, or consequential damages resulting from user entry errors, lost backup passwords, third-party outages, or unauthorized device access.
               </li>
               <li>
                 <strong>Governing Law &amp; Jurisdiction:</strong> These Terms are governed by the laws of India, including the Information Technology Act, 2000 and the Digital Personal Data Protection Act, 2023. Disputes shall be subject to the exclusive jurisdiction of competent courts in Bengaluru, Karnataka, India.
@@ -295,7 +267,7 @@ export const TermsPrivacyModal: React.FC<TermsPrivacyModalProps> = ({
                 <span>
                   {t(
                     'terms.agreeCheckbox',
-                    'I have read and agree to the Kutumba Finance Terms of Service and Privacy Policy (Version 2026-12).'
+                    'I have read and agree to the TM Cashbook Terms of Service and Privacy Policy (Version 2026-12).'
                   )}
                 </span>
               </label>

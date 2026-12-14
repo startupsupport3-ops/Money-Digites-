@@ -31,8 +31,15 @@ function readFileAsDataUrl(file: File): Promise<string> {
 }
 
 export const BrandingSettingsPanel: React.FC = () => {
-  const { branding, cachedLogoDataUrl, uploadBrandingLogo, saveBranding, resetBranding } =
-    useFinance();
+  const {
+    accountMode,
+    isAdmin,
+    branding,
+    cachedLogoDataUrl,
+    uploadBrandingLogo,
+    saveBranding,
+    resetBranding,
+  } = useFinance();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -61,6 +68,10 @@ export const BrandingSettingsPanel: React.FC = () => {
   const previewLogoSrc = logoRemoved
     ? null
     : pendingLogoFile?.dataUrl || form.logoUrl || cachedLogoDataUrl || null;
+
+  if (accountMode !== 'admin' || !isAdmin) {
+    return null;
+  }
 
   const handleLogoFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -208,7 +219,7 @@ export const BrandingSettingsPanel: React.FC = () => {
         setLogoRemoved(false);
         setStatusMsg({
           type: 'success',
-          text: 'Branding reset to Kutumba Finance defaults in database.',
+          text: 'Branding reset to TM Cashbook defaults in database.',
         });
       }
     } finally {
@@ -217,15 +228,15 @@ export const BrandingSettingsPanel: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6" data-testid="logo-branding-settings-panel">
       <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xs space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
           <div>
             <h3 className="font-extrabold text-slate-800 text-base sm:text-lg">
-              Application Branding & White-Label Controls
+              Logo &amp; Branding Settings
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Customize the app logo, name, dashboard title, login page branding, header, and footer. Saved permanently and cached for offline use.
+              Upload, preview, replace, or restore the application logo without rebuilding. Changes update the login screen, app header, browser favicon, and PWA app icon.
             </p>
           </div>
           {branding.updatedAt && (
@@ -294,6 +305,7 @@ export const BrandingSettingsPanel: React.FC = () => {
                   />
                   <button
                     type="button"
+                    data-testid="branding-upload-logo-btn"
                     onClick={() => fileInputRef.current?.click()}
                     className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs transition"
                   >
@@ -305,7 +317,7 @@ export const BrandingSettingsPanel: React.FC = () => {
                     ) : (
                       <>
                         <Upload className="w-3.5 h-3.5" />
-                        <span>Upload Logo</span>
+                        <span>Upload New Logo</span>
                       </>
                     )}
                   </button>
@@ -313,11 +325,12 @@ export const BrandingSettingsPanel: React.FC = () => {
                   {previewLogoSrc && (
                     <button
                       type="button"
+                      data-testid="branding-remove-logo-btn"
                       onClick={handleRemoveLogo}
                       className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-red-600 text-xs font-bold transition"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
-                      <span>Remove Logo</span>
+                      <span>Use Default Emblem</span>
                     </button>
                   )}
                 </div>
@@ -338,7 +351,7 @@ export const BrandingSettingsPanel: React.FC = () => {
                   type="text"
                   value={form.appName}
                   onChange={(e) => setForm({ ...form, appName: e.target.value })}
-                  placeholder="e.g. Amily Finance"
+                  placeholder="e.g. TM Cashbook"
                   required
                   maxLength={60}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 bg-white"
@@ -357,7 +370,7 @@ export const BrandingSettingsPanel: React.FC = () => {
                   type="text"
                   value={form.shortName}
                   onChange={(e) => setForm({ ...form, shortName: e.target.value })}
-                  placeholder="e.g. Amily"
+                  placeholder="e.g. TM Cashbook"
                   required
                   maxLength={20}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 bg-white"
@@ -379,7 +392,7 @@ export const BrandingSettingsPanel: React.FC = () => {
                   type="text"
                   value={form.headerText}
                   onChange={(e) => setForm({ ...form, headerText: e.target.value })}
-                  placeholder="e.g. Family Finance"
+                  placeholder="e.g. Powered by TM Digital"
                   maxLength={50}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-200 bg-white"
                 />
@@ -466,6 +479,7 @@ export const BrandingSettingsPanel: React.FC = () => {
             <div className="flex flex-wrap items-center gap-3 pt-2">
               <button
                 type="submit"
+                data-testid="branding-save-btn"
                 disabled={saving || resetting}
                 className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs sm:text-sm shadow-sm disabled:opacity-50 transition"
               >
@@ -474,11 +488,12 @@ export const BrandingSettingsPanel: React.FC = () => {
                 ) : (
                   <Save className="w-4 h-4" />
                 )}
-                <span>{saving ? 'Saving to Database...' : 'Save Changes'}</span>
+                <span>{saving ? 'Saving Branding...' : 'Save Logo & Branding'}</span>
               </button>
 
               <button
                 type="button"
+                data-testid="branding-reset-logo-btn"
                 onClick={handleResetToDefault}
                 disabled={saving || resetting}
                 className={`inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-bold text-xs sm:text-sm border transition ${
@@ -492,7 +507,11 @@ export const BrandingSettingsPanel: React.FC = () => {
                 ) : (
                   <RotateCcw className="w-4 h-4" />
                 )}
-                <span>{confirmReset ? 'Confirm Reset to Default' : 'Reset to Default'}</span>
+                <span>
+                  {confirmReset
+                    ? 'Confirm Restore Default TM Cashbook Logo'
+                    : 'Restore Default TM Cashbook Logo'}
+                </span>
               </button>
 
               {confirmReset && (
@@ -508,14 +527,14 @@ export const BrandingSettingsPanel: React.FC = () => {
           </div>
 
           {/* Right Column: Live Branding Preview */}
-          <div className="lg:col-span-5 space-y-4">
+          <div className="lg:col-span-5 space-y-4" data-testid="branding-live-preview">
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-4">
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-extrabold uppercase tracking-wider text-slate-500">
                   Live Brand Preview
                 </h4>
                 <span className="text-[11px] font-semibold text-emerald-700">
-                  Desktop & Android
+                  Instant Sync
                 </span>
               </div>
 
@@ -576,13 +595,29 @@ export const BrandingSettingsPanel: React.FC = () => {
                 </div>
               </div>
 
-              {/* Preview 4: Footer Branding */}
-              <div className="rounded-xl bg-white border border-slate-200 p-3 shadow-2xs">
-                <p className="text-[10px] font-bold uppercase text-slate-400 mb-1">
-                  Footer Branding
+              {/* Preview 4: Browser Favicon & PWA Icon */}
+              <div className="rounded-xl bg-white border border-slate-200 p-3 shadow-2xs space-y-2">
+                <p className="text-[10px] font-bold uppercase text-slate-400">
+                  Browser Favicon &amp; PWA Home Icon
                 </p>
+                <div className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 border border-slate-200 px-2.5 py-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <BrandLogo
+                      logoUrl={previewLogoSrc}
+                      appName={form.appName || DEFAULT_BRANDING.appName}
+                      sizeClassName="h-5 w-5"
+                      textSizeClassName="text-[9px]"
+                    />
+                    <span className="text-xs font-semibold text-slate-700 truncate">
+                      {form.appName || DEFAULT_BRANDING.appName} — {form.headerText || DEFAULT_BRANDING.headerText}
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-bold text-emerald-700 shrink-0">
+                    {previewLogoSrc ? 'Custom Icon' : 'Default Emblem'}
+                  </span>
+                </div>
                 <p className="text-[11px] text-slate-500 break-words">
-                  {form.footerText || DEFAULT_BRANDING.footerText}
+                  Footer: {form.footerText || DEFAULT_BRANDING.footerText}
                 </p>
               </div>
             </div>

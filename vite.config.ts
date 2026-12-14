@@ -19,9 +19,9 @@ export default defineConfig(() => {
         includeManifestIcons: false,
         manifest: {
           id: '/',
-          name: 'Kutumba Finance',
-          short_name: 'Kutumba',
-          description: 'Private family finance management app for rental houses, household expenses, and business settlements.',
+          name: 'TM Cashbook',
+          short_name: 'TM Cashbook',
+          description: 'TM Cashbook (Powered by TM Digital) — Private personal and family cashbook for bank & cash balances, expenses, income, chitty, business, vehicles, and rent.',
           theme_color: '#047857',
           background_color: '#FAF8F3',
           display: 'standalone',

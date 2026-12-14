@@ -51,7 +51,7 @@ export class ErrorBoundary extends React.Component<
             <h2 className="text-base font-extrabold text-slate-900">
               {this.state.isTemporaryConnectivity
                 ? 'Connection Refresh Needed'
-                : 'Please Reload Kutumba Finance'}
+                : 'Please Reload TM Cashbook'}
             </h2>
             <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
               {this.state.isTemporaryConnectivity

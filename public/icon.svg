@@ -1,57 +1,75 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
   <defs>
-    <linearGradient id="emeraldLuxuryBg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#064E3B" />
-      <stop offset="52%" stop-color="#047857" />
+    <linearGradient id="tmEmeraldBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#053E2F" />
+      <stop offset="50%" stop-color="#047857" />
       <stop offset="100%" stop-color="#0D9488" />
     </linearGradient>
-    <radialGradient id="auroraGlow" cx="25%" cy="20%" r="75%">
+    <radialGradient id="tmAuroraSheen" cx="24%" cy="18%" r="76%">
       <stop offset="0%" stop-color="#34D399" stop-opacity="0.34" />
-      <stop offset="55%" stop-color="#0D9488" stop-opacity="0.08" />
+      <stop offset="55%" stop-color="#14B8A6" stop-opacity="0.08" />
       <stop offset="100%" stop-color="#064E3B" stop-opacity="0" />
     </radialGradient>
-    <linearGradient id="champagneGold" x1="0%" y1="0%" x2="100%" y2="100%">
+    <linearGradient id="tmGold" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="#FEF08A" />
-      <stop offset="45%" stop-color="#FBBF24" />
-      <stop offset="100%" stop-color="#D4AF37" />
+      <stop offset="48%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#C89B2B" />
     </linearGradient>
-    <linearGradient id="pearlCrest" x1="0%" y1="0%" x2="0%" y2="100%">
-      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96" />
-      <stop offset="100%" stop-color="#FAF8F3" stop-opacity="0.88" />
+    <linearGradient id="tmLedgerCover" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="65%" stop-color="#FAF8F3" />
+      <stop offset="100%" stop-color="#E7F5EF" />
     </linearGradient>
-    <filter id="softElevation" x="-18%" y="-18%" width="136%" height="136%">
-      <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#022C22" flood-opacity="0.42" />
+    <linearGradient id="tmSpine" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#064E3B" />
+      <stop offset="100%" stop-color="#022C22" />
+    </linearGradient>
+    <filter id="tmElevation" x="-16%" y="-16%" width="132%" height="132%">
+      <feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#022C22" flood-opacity="0.38" />
     </filter>
   </defs>
 
-  <!-- Rounded Emerald Shield Background -->
-  <rect width="512" height="512" rx="116" fill="url(#emeraldLuxuryBg)" />
-  <rect width="512" height="512" rx="116" fill="url(#auroraGlow)" />
+  <!-- Emerald Forest Tile -->
+  <rect width="512" height="512" rx="116" fill="url(#tmEmeraldBg)" />
+  <rect width="512" height="512" rx="116" fill="url(#tmAuroraSheen)" />
 
-  <!-- Champagne Gold Inner Filigree Ring -->
-  <rect x="26" y="26" width="460" height="460" rx="96" fill="none" stroke="url(#champagneGold)" stroke-opacity="0.42" stroke-width="4" />
+  <!-- Champagne-Gold Hairline Frame -->
+  <rect x="26" y="26" width="460" height="460" rx="94" fill="none" stroke="url(#tmGold)" stroke-opacity="0.52" stroke-width="4" />
 
-  <!-- Architectural Family Home Crest -->
-  <path
-    d="M256 96 L402 214 C408 219 405 228 397 228 L368 228 L368 378 C368 396 354 410 336 410 L176 410 C158 410 144 396 144 378 L144 228 L115 228 C107 228 104 219 110 214 Z"
-    fill="#FFFFFF"
-    fill-opacity="0.14"
-    stroke="url(#pearlCrest)"
-    stroke-opacity="0.45"
-    stroke-width="3"
-    filter="url(#softElevation)"
-  />
-
-  <!-- Crisp Centered Gold Rupee Emblem -->
-  <g transform="translate(194, 186)" fill="url(#champagneGold)" filter="url(#softElevation)">
-    <rect x="0" y="0" width="124" height="22" rx="11" />
-    <rect x="0" y="38" width="124" height="22" rx="11" />
-    <path
-      d="M20 0 H76 C103 0 120 17 120 42 C120 67 103 86 74 90 L46 93 L106 168 C111 174 109 184 101 188 C94 192 85 190 80 183 L14 97 C10 92 9 85 11 79 C14 73 20 70 26 70 H68 C84 70 95 59 95 44 C95 30 84 20 68 20 H20 Z"
-    />
+  <!-- Architectural Hardcover Cashbook Ledger -->
+  <g filter="url(#tmElevation)">
+    <!-- Back Book Page Layer -->
+    <rect x="122" y="108" width="286" height="308" rx="34" fill="#D1FAE5" fill-opacity="0.32" />
+    <!-- Main Pearl-Ivory Ledger Body -->
+    <rect x="110" y="96" width="282" height="314" rx="32" fill="url(#tmLedgerCover)" />
+    <!-- Left Emerald Spine -->
+    <path d="M142 96 H166 V410 H142 C124 410 110 396 110 378 V128 C110 110 124 96 142 96 Z" fill="url(#tmSpine)" />
+    <!-- Gold Spine Clasp Accent -->
+    <rect x="163" y="96" width="6" height="314" fill="url(#tmGold)" opacity="0.92" />
+    <!-- Gold Bookmark Ribbon -->
+    <path d="M328 96 H356 V154 L342 142 L328 154 Z" fill="url(#tmGold)" />
   </g>
 
-  <!-- Subtle Gold Star Accent -->
-  <circle cx="364" cy="144" r="18" fill="url(#champagneGold)" />
-  <path d="M364 132 L367.5 140.5 L376.5 141 L369.5 147 L371.8 156 L364 151 L356.2 156 L358.5 147 L351.5 141 L360.5 140.5 Z" fill="#064E3B" />
+  <!-- Crisp Geometric TM Monogram inside Ledger -->
+  <g fill="#064E3B">
+    <!-- T -->
+    <path d="M196 176 H266 V198 H243 V278 H219 V198 H196 Z" />
+    <!-- M -->
+    <path d="M278 278 V176 H302 L323 224 L344 176 H368 V278 H346 V218 L329 256 H317 L300 218 V278 Z" />
+  </g>
+
+  <!-- Clean Ledger Balance Lines -->
+  <rect x="196" y="308" width="172" height="10" rx="5" fill="#047857" fill-opacity="0.24" />
+  <rect x="196" y="332" width="124" height="10" rx="5" fill="#047857" fill-opacity="0.16" />
+  <rect x="196" y="356" width="92" height="10" rx="5" fill="url(#tmGold)" fill-opacity="0.88" />
+
+  <!-- Gold Rupee Seal Badge -->
+  <g transform="translate(362, 342)" filter="url(#tmElevation)">
+    <circle cx="0" cy="0" r="46" fill="url(#tmGold)" stroke="#064E3B" stroke-width="5" />
+    <path
+      d="M-16 -22 H16 V-14 H3 C10 -12 14 -6 14 1 C14 9 8 15 -2 17 L13 30 H1 L-15 16 V8 H-5 C1 8 5 5 5 0 C5 -5 1 -8 -5 -8 H-16 V-14 H16 V-22 Z"
+      fill="#064E3B"
+    />
+    <rect x="-16" y="-12" width="32" height="6" rx="3" fill="#064E3B" />
+  </g>
 </svg>

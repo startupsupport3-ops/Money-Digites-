@@ -127,7 +127,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
       kind: 'house_rent',
       cycleKey: 'test-preview-notification',
       monthKey: '2026-11',
-      title: 'Kutumba Finance Reminder Test',
+      title: 'TM Cashbook Reminder Test',
       message: 'Browser payment notifications and soft reminder chimes are active.',
       amount: 1500,
       dueDate: new Date().toISOString().slice(0, 10),
@@ -357,8 +357,8 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
                 <li>Reload the page to apply permission changes.</li>
               </ol>
               <p className="text-[10px] text-slate-500 pt-0.5">
-                In-app floating alerts and reminder chimes will continue to work inside Kutumba
-                Finance even while browser notifications are blocked.
+                In-app floating alerts and reminder chimes will continue to work inside TM Cashbook
+                even while browser notifications are blocked.
               </p>
             </div>
           )}
@@ -370,7 +370,7 @@ export const NotificationSettingsModal: React.FC<NotificationSettingsModalProps>
                 <span>Browser notification permission is unavailable in this environment.</span>
               </p>
               <p className="text-slate-600">
-                To use OS/browser notifications, open Kutumba Finance directly in a standard Chrome,
+                To use OS/browser notifications, open TM Cashbook directly in a standard Chrome,
                 Edge, or Safari tab (not an embedded preview frame or private window) and allow
                 notifications in Site Settings. In-app reminder banners and chimes remain active
                 here.

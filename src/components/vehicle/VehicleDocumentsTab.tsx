@@ -329,7 +329,7 @@ export const VehicleDocumentsTab: React.FC<VehicleDocumentsTabProps> = ({
                     onChange={(e) => setRecordAsExpense(e.target.checked)}
                     className="h-4 w-4 rounded border-slate-300 text-[#087F5B]"
                   />
-                  <span>Sync Fee to Kutumba Finance Expenses</span>
+                  <span>Sync Fee to TM Cashbook Expenses</span>
                 </label>
               )}
             </div>

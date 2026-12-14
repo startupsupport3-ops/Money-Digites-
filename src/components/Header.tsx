@@ -1,12 +1,17 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useFinance } from '../context/FinanceContext';
 import { useBackOverlay } from '../context/BackNavigationContext';
 import { PWAInstallButton } from './PWAInstallButton';
 import { BrandLogo } from './BrandLogo';
-import { CalendarDateModal } from './CalendarDateModal';
-import { ReferFriendModal } from './ReferFriendModal';
 import { useTheme } from '../hooks/useTheme';
+
+const CalendarDateModal = lazy(() =>
+  import('./CalendarDateModal').then((m) => ({ default: m.CalendarDateModal }))
+);
+const ReferFriendModal = lazy(() =>
+  import('./ReferFriendModal').then((m) => ({ default: m.ReferFriendModal }))
+);
 import {
   formatISTDateLabel,
   formatISTDigitalClockParts,
@@ -216,12 +221,12 @@ export const Header: React.FC<HeaderProps> = ({
   const isCloudAccount = accountMode === 'firebase_user';
   const signedInAccountLabel = isCloudAccount
     ? firebaseUser?.email || firebaseUser?.displayName || 'Personal Account'
-    : branding.appName || 'Family Workspace';
+    : branding.appName || 'TM Cashbook';
   const profileDisplayName =
     firebaseUser?.displayName ||
     (firebaseUser?.email ? firebaseUser.email.split('@')[0] : '') ||
     'Account';
-  const profileInitial = (profileDisplayName.trim()[0] || 'K').toUpperCase();
+  const profileInitial = (profileDisplayName.trim()[0] || 'T').toUpperCase();
 
   const canQuickAdd =
     canSection('expenses', 'add') ||
@@ -248,7 +253,7 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <header className="aurora-topbar-surface border-b border-[#E5E7EB] px-3 sm:px-6 py-2.5 shadow-[0_6px_24px_-12px_rgba(6,78,59,0.14)] relative z-30">
       <div className="max-w-7xl mx-auto flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3">
-        {/* Left: Clean App Logo & Single-Line Name */}
+        {/* Left: Clean App Logo & Brand Lockup */}
         <div className="flex items-center gap-2.5 min-w-0 flex-1 lg:flex-initial">
           <BrandLogo
             logoUrl={branding.logoUrl}
@@ -257,9 +262,14 @@ export const Header: React.FC<HeaderProps> = ({
             sizeClassName="h-9 w-9 sm:h-10 sm:w-10 shrink-0 ring-2 ring-[#D4AF37]/45 rounded-xl shadow-xs"
             textSizeClassName="text-lg"
           />
-          <h1 className="text-sm sm:text-base lg:text-lg font-extrabold font-display tracking-tight text-[#064E3B] dark:text-emerald-100 leading-tight truncate max-w-[175px] sm:max-w-[230px]">
-            {branding.appName}
-          </h1>
+          <div className="min-w-0">
+            <h1 className="text-sm sm:text-base lg:text-lg font-extrabold font-display tracking-tight text-[#064E3B] dark:text-emerald-100 leading-tight truncate max-w-[175px] sm:max-w-[230px]">
+              {branding.appName}
+            </h1>
+            <p className="hidden sm:block text-[10px] font-semibold tracking-wide text-[#047857] dark:text-emerald-300/90 leading-none mt-0.5 truncate max-w-[230px]">
+              {branding.headerText || 'Powered by TM Digital'}
+            </p>
+          </div>
         </div>
 
         {/* Center: Compact Live Digital Clock (IST Time, Seconds & Today's Date + INR Mark) */}
@@ -625,17 +635,21 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* Portaled Calendar / Date / Month-Year Picker Modal */}
-      <CalendarDateModal
-        isOpen={calendarOpen}
-        onClose={() => setCalendarOpen(false)}
-        title="Select Month, Year or Date (IST)"
-        selectedDate={selectedDate}
-        initialYearMonth={selectedMonth}
-        activityByDate={activityByDate}
-        allowEntireMonth
-        onSelectDate={handleSelectDay}
-        onSelectEntireMonth={applyMonthSelection}
-      />
+      {calendarOpen && (
+        <Suspense fallback={null}>
+          <CalendarDateModal
+            isOpen={calendarOpen}
+            onClose={() => setCalendarOpen(false)}
+            title="Select Month, Year or Date (IST)"
+            selectedDate={selectedDate}
+            initialYearMonth={selectedMonth}
+            activityByDate={activityByDate}
+            allowEntireMonth
+            onSelectDate={handleSelectDay}
+            onSelectEntireMonth={applyMonthSelection}
+          />
+        </Suspense>
+      )}
 
       {/* Portaled Logout Confirmation Dialog */}
       {logoutConfirmOpen &&
@@ -726,12 +740,16 @@ export const Header: React.FC<HeaderProps> = ({
           document.body
         )}
       {/* Portaled Refer a Friend Modal */}
-      <ReferFriendModal
-        isOpen={referModalOpen}
-        onClose={() => setReferModalOpen(false)}
-        appName={branding.appName}
-        senderName={profileDisplayName}
-      />
+      {referModalOpen && (
+        <Suspense fallback={null}>
+          <ReferFriendModal
+            isOpen={referModalOpen}
+            onClose={() => setReferModalOpen(false)}
+            appName={branding.appName}
+            senderName={profileDisplayName}
+          />
+        </Suspense>
+      )}
     </header>
   );
 };

@@ -495,7 +495,7 @@ export const Navigation: React.FC<NavigationProps> = ({
         {/* Desktop Footer Branding */}
         <div className="mt-auto pt-6 border-t border-[#E5E7EB] dark:border-emerald-800/45 text-xs text-slate-500 dark:text-emerald-300 space-y-1">
           <p className="font-bold text-[#064E3B] dark:text-emerald-200 truncate">{branding.appName}</p>
-          <p className="break-words text-[11px]">{branding.footerText || 'Powered by TM Digits'}</p>
+          <p className="break-words text-[11px]">{branding.footerText || 'Powered by TM Digital'}</p>
         </div>
       </aside>
 

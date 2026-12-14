@@ -82,3 +82,118 @@ test('sanitizeSvgContent rejects non-SVG text', () => {
   const res = sanitizeSvgContent('<html><body>not an svg</body></html>');
   assert.equal(res.safe, false);
 });
+
+test('mergeBrandingWithDefaults upgrades uncustomized legacy Kutumba defaults to TM Cashbook', () => {
+  const upgraded = mergeBrandingWithDefaults(
+    {
+      appName: 'Kutumba Finance',
+      shortName: 'Kutumba',
+      headerText: 'Kutumba Family Finance',
+      loginTitle: 'Kutumba Finance',
+      loginSubtitle: 'Powered by TM Digits',
+      footerText: 'Powered by TM Digits',
+      logoUrl: null,
+    },
+    'Kutumba Family Finance'
+  );
+  assert.equal(upgraded.appName, 'TM Cashbook');
+  assert.equal(upgraded.shortName, 'TM Cashbook');
+  assert.equal(upgraded.headerText, 'Powered by TM Digital');
+  assert.equal(upgraded.loginTitle, 'TM Cashbook');
+  assert.equal(upgraded.loginSubtitle, 'Powered by TM Digital');
+  assert.equal(upgraded.footerText, 'Powered by TM Digital • Private & Secure');
+});
+
+import {
+  sanitizeBrandingLogoUrl,
+  detectLogoMimeType,
+  buildWebManifestPayload,
+  syncDocumentBrandingHead,
+} from './branding';
+
+test('sanitizeBrandingLogoUrl allows safe paths/images and rejects javascript/XSS payloads', () => {
+  assert.equal(sanitizeBrandingLogoUrl('/api/uploads/branding/logo_1.png'), '/api/uploads/branding/logo_1.png');
+  assert.equal(sanitizeBrandingLogoUrl('https://cdn.example.com/logo.webp'), 'https://cdn.example.com/logo.webp');
+  assert.equal(sanitizeBrandingLogoUrl('data:image/png;base64,iVBORw0KGgo='), 'data:image/png;base64,iVBORw0KGgo=');
+  assert.equal(sanitizeBrandingLogoUrl('javascript:alert(1)'), null);
+  assert.equal(sanitizeBrandingLogoUrl('data:text/html,<script>alert(1)</script>'), null);
+  assert.equal(sanitizeBrandingLogoUrl('//evil.example.com/x.png'), null);
+  assert.equal(sanitizeBrandingLogoUrl('/api/uploads/../secret.json'), null);
+});
+
+test('buildWebManifestPayload reflects custom uploaded logo and restores TM Cashbook default icons on reset', () => {
+  const defaultManifest = buildWebManifestPayload(DEFAULT_BRANDING);
+  assert.equal(defaultManifest.name, 'TM Cashbook');
+  assert.equal(defaultManifest.short_name, 'TM Cashbook');
+  assert.equal(defaultManifest.icons.length, 4);
+  assert.equal(defaultManifest.icons[0].src, '/pwa-192x192.png');
+
+  const customManifest = buildWebManifestPayload(
+    { ...DEFAULT_BRANDING, logoUrl: '/api/uploads/branding/brand_logo_test.png' },
+    { hasCustomLogoFile: true }
+  );
+  assert.equal(customManifest.icons[0].src, '/api/uploads/branding/brand_logo_test.png');
+  assert.equal(customManifest.icons[0].type, 'image/png');
+  assert.equal(customManifest.icons[0].purpose, 'any');
+
+  const missingFileManifest = buildWebManifestPayload(
+    { ...DEFAULT_BRANDING, logoUrl: '/api/uploads/branding/missing.png' },
+    { hasCustomLogoFile: false }
+  );
+  assert.equal(missingFileManifest.icons[0].src, '/pwa-192x192.png');
+});
+
+test('syncDocumentBrandingHead updates favicon and apple-touch-icon links dynamically and restores defaults', () => {
+  const attrsMap = new WeakMap<object, Record<string, string>>();
+  const createMockEl = (initialAttrs: Record<string, string>) => {
+    const dataset: Record<string, string> = {};
+    attrsMap.set(dataset, { ...initialAttrs });
+    return {
+      dataset,
+      getAttribute: (name: string) => attrsMap.get(dataset)?.[name] ?? null,
+      setAttribute: (name: string, val: string) => {
+        const rec = attrsMap.get(dataset)!;
+        rec[name] = val;
+      },
+      removeAttribute: (name: string) => {
+        const rec = attrsMap.get(dataset)!;
+        delete rec[name];
+      },
+    };
+  };
+
+  const iconEl = createMockEl({ rel: 'icon', href: '/pwa-192x192.png', type: 'image/png' });
+  const touchEl = createMockEl({ rel: 'apple-touch-icon', href: '/apple-touch-icon.png' });
+  const ogTitleEl = createMockEl({ property: 'og:title', content: 'old' });
+  const appleTitleEl = createMockEl({ name: 'apple-mobile-web-app-title', content: 'old' });
+
+  const prevDocument = (globalThis as any).document;
+  (globalThis as any).document = {
+    title: '',
+    querySelector: (sel: string) => {
+      if (sel.includes('og:title')) return ogTitleEl;
+      if (sel.includes('apple-mobile-web-app-title')) return appleTitleEl;
+      return null;
+    },
+    querySelectorAll: () => [iconEl, touchEl],
+  };
+
+  try {
+    syncDocumentBrandingHead({
+      ...DEFAULT_BRANDING,
+      logoUrl: '/api/uploads/branding/custom_logo.webp',
+    });
+    assert.equal((globalThis as any).document.title, 'TM Cashbook — Powered by TM Digital');
+    assert.equal(iconEl.getAttribute('href'), '/api/uploads/branding/custom_logo.webp');
+    assert.equal(iconEl.getAttribute('type'), detectLogoMimeType('.webp'));
+    assert.equal(touchEl.getAttribute('href'), '/api/uploads/branding/custom_logo.webp');
+
+    syncDocumentBrandingHead({ ...DEFAULT_BRANDING, logoUrl: null });
+    assert.equal(iconEl.getAttribute('href'), '/pwa-192x192.png');
+    assert.equal(iconEl.getAttribute('type'), 'image/png');
+    assert.equal(touchEl.getAttribute('href'), '/apple-touch-icon.png');
+    assert.equal(touchEl.getAttribute('type'), null);
+  } finally {
+    (globalThis as any).document = prevDocument;
+  }
+});
