@@ -27,6 +27,14 @@ import {
 } from './utils/termsHelpers';
 import { getISTTimestamp } from './utils/dateIST';
 import {
+  GoogleAuthProvider,
+  UserCredential,
+  browserPopupRedirectResolver,
+  signInWithPopup,
+} from 'firebase/auth';
+import { auth as firebaseAuthClient } from './firebase';
+import { isMobileOrTouchBrowser } from './utils/firebaseAuthConfig';
+import {
   SLOW_SERVER_MESSAGE,
   SPLASH_STATUS_MESSAGE,
   WELCOME_SPLASH_MESSAGE,
@@ -202,6 +210,7 @@ function SignInGate() {
     authGateError,
     clearAuthGateError,
     loginAdmin,
+    googleRedirectPending,
     loginWithGoogleWorkspace,
     retryWorkspaceLoad,
     loginWithEmailPassword,
@@ -248,6 +257,7 @@ function SignInGate() {
   const [successMsg, setSuccessMsg] = useState('');
   const [offerRedirectFallback, setOfferRedirectFallback] = useState(false);
   const errorBannerRef = useRef<HTMLDivElement | null>(null);
+  const googlePopupLockRef = useRef<boolean>(false);
 
   const [masterModalOpen, setMasterModalOpen] = useState(false);
   const [masterMode, setMasterMode] = useState<'login' | 'forgot'>('login');
@@ -262,6 +272,8 @@ function SignInGate() {
 
   const isEmbeddedIframe =
     typeof window !== 'undefined' && window.self !== window.top;
+  const preferMobileRedirectOption = !isEmbeddedIframe && isMobileOrTouchBrowser();
+  const googleAuthBusy = submitting || googleRedirectPending;
   const activeError = errorMsg || authGateError || '';
 
   useEffect(() => {
@@ -271,18 +283,53 @@ function SignInGate() {
   }, [activeError]);
 
   const handleGoogleSignIn = async (preferRedirect = false) => {
+    if (submitting || googleRedirectPending || googlePopupLockRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      setErrorMsg('Internet connection is required for Google Cloud sign-in.');
+      return;
+    }
+    if (preferRedirect && isEmbeddedIframe) {
+      setErrorMsg(
+        'Google Redirect sign-in cannot run inside an embedded preview frame. Allow popups or open TM Cashbook in a new browser tab.'
+      );
+      setOfferRedirectFallback(true);
+      return;
+    }
+
+    // Start Firebase signInWithPopup directly in the click handler call stack
+    // before React state transitions or async operations so browsers allow the popup.
+    let popupCredentialPromise: Promise<UserCredential> | undefined;
+    if (!preferRedirect) {
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      popupCredentialPromise = signInWithPopup(
+        firebaseAuthClient,
+        provider,
+        browserPopupRedirectResolver
+      );
+    }
+
+    googlePopupLockRef.current = true;
     setSubmitting(true);
     setErrorMsg('');
     setSuccessMsg('');
     clearAuthGateError();
     setOfferRedirectFallback(false);
-    const res = await loginWithGoogleWorkspace({ preferRedirect });
-    setSubmitting(false);
-    if (!res.success) {
-      setErrorMsg(res.error || 'Google sign-in failed.');
-      if (res.canOfferRedirectFallback || isEmbeddedIframe) {
-        setOfferRedirectFallback(true);
+
+    try {
+      const res = await loginWithGoogleWorkspace({
+        preferRedirect,
+        popupCredentialPromise,
+      });
+      if (!res.success) {
+        setErrorMsg(res.error || 'Google sign-in failed.');
+        if (res.canOfferRedirectFallback || isEmbeddedIframe) {
+          setOfferRedirectFallback(true);
+        }
       }
+    } finally {
+      googlePopupLockRef.current = false;
+      setSubmitting(false);
     }
   };
 
@@ -642,30 +689,56 @@ function SignInGate() {
               <button
                 type="button"
                 onClick={() => handleGoogleSignIn(false)}
-                disabled={submitting || !isOnline}
+                disabled={googleAuthBusy || !isOnline}
                 data-testid="google-signin-btn"
                 className="w-full flex items-center justify-center gap-2.5 rounded-xl border border-[#E5E7EB] dark:border-emerald-800/60 bg-white dark:bg-[#10261F] px-4 py-2.5 text-sm font-bold text-[#111827] dark:text-emerald-50 shadow-xs hover:bg-[#FBF9F5] dark:hover:bg-emerald-900/50 active:scale-[0.99] disabled:opacity-50 transition"
               >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
-                  <path
-                    fill="#EA4335"
-                    d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-                  />
-                  <path
-                    fill="#4285F4"
-                    d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-                  />
-                </svg>
-                <span>{submitting ? 'Signing in...' : 'Continue with Google'}</span>
+                {googleAuthBusy ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#047857] dark:text-emerald-400" />
+                ) : (
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
+                    <path
+                      fill="#EA4335"
+                      d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+                    />
+                    <path
+                      fill="#4285F4"
+                      d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+                    />
+                  </svg>
+                )}
+                <span>
+                  {googleRedirectPending
+                    ? 'Completing Google Sign-In...'
+                    : submitting
+                      ? 'Signing in with Google...'
+                      : 'Continue with Google'}
+                </span>
               </button>
+
+              {!isEmbeddedIframe && !offerRedirectFallback && (
+                <div className="flex items-center justify-center">
+                  <button
+                    type="button"
+                    onClick={() => handleGoogleSignIn(true)}
+                    disabled={googleAuthBusy || !isOnline}
+                    data-testid="google-direct-redirect-btn"
+                    className="text-[11px] font-semibold text-slate-500 dark:text-emerald-300/80 hover:text-[#047857] dark:hover:text-emerald-200 underline underline-offset-2 disabled:opacity-50 transition"
+                  >
+                    {preferMobileRedirectOption
+                      ? 'Having popup trouble on mobile? Use Google Redirect Sign-In'
+                      : 'Use Google Redirect Sign-In instead'}
+                  </button>
+                </div>
+              )}
 
               {offerRedirectFallback && (
                 <div className="rounded-xl bg-[#FBF9F5] border border-[#E5E7EB] p-3 text-xs text-slate-700 space-y-2">
@@ -693,12 +766,16 @@ function SignInGate() {
                       <button
                         type="button"
                         onClick={() => handleGoogleSignIn(true)}
-                        disabled={submitting || !isOnline}
+                        disabled={googleAuthBusy || !isOnline}
                         data-testid="google-redirect-signin-btn"
                         className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-xs font-bold text-[#111827] hover:bg-slate-50 disabled:opacity-50 transition"
                       >
                         <LogIn className="w-3.5 h-3.5" />
-                        <span>Continue with Google Redirect</span>
+                        <span>
+                          {googleRedirectPending
+                            ? 'Redirecting to Google...'
+                            : 'Continue with Google Redirect'}
+                        </span>
                       </button>
                     </>
                   )}

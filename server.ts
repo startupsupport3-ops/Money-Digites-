@@ -22,6 +22,14 @@ import {
   sanitizeSoundDisplayName,
   validateMp3FileMeta,
 } from './src/utils/notificationSound';
+import {
+  buildPublicFirebaseInitPayload,
+  buildUpstreamFirebaseProxyUrl,
+  filterUpstreamResponseHeaders,
+  resolveUpstreamFirebaseAuthHost,
+  rewriteSetCookieForFirstParty,
+  sanitizeProxyRequestHeaders,
+} from './src/utils/firebaseAuthProxy';
 import { getISTDateString, getISTTimestamp } from './src/utils/dateIST';
 import {
   applyMutationToDb,
@@ -1039,13 +1047,144 @@ async function startServer() {
     next();
   });
 
-  // Baseline security headers
-  app.use((_req: Request, res: Response, next: NextFunction) => {
+  // Baseline security headers (preserve popup opener compatibility for Firebase Google Sign-In)
+  app.use((req: Request, res: Response, next: NextFunction) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    if (!req.path.startsWith('/__/auth')) {
+      res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    }
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     next();
   });
+
+  // Firebase Auth same-origin reverse proxy (Official Firebase Option 3 for external Render hosting)
+  // Enables first-party /__/auth/handler and /__/auth/iframe so both Popup and Redirect sign-in work
+  // seamlessly without third-party cookie/storage partitioning errors.
+  const FIREBASE_PUBLIC_CONFIG = (() => {
+    try {
+      return JSON.parse(
+        fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf-8')
+      ) as {
+        projectId?: string;
+        appId?: string;
+        apiKey?: string;
+        authDomain?: string;
+        storageBucket?: string;
+        messagingSenderId?: string;
+      };
+    } catch {
+      return null;
+    }
+  })();
+
+  const FIREBASE_UPSTREAM_AUTH_HOST = FIREBASE_PUBLIC_CONFIG
+    ? resolveUpstreamFirebaseAuthHost(FIREBASE_PUBLIC_CONFIG)
+    : null;
+
+  app.get('/__/firebase/init.json', (req: Request, res: Response) => {
+    if (
+      !FIREBASE_PUBLIC_CONFIG?.projectId ||
+      !FIREBASE_PUBLIC_CONFIG?.apiKey ||
+      !FIREBASE_PUBLIC_CONFIG?.appId ||
+      !FIREBASE_PUBLIC_CONFIG?.authDomain
+    ) {
+      return res.status(404).json({ error: 'Firebase client config not available' });
+    }
+    const hostHdr = req.headers['x-forwarded-host'] || req.get('host') || '';
+    const requestHost = typeof hostHdr === 'string' ? hostHdr.split(',')[0].trim() : '';
+    const payload = buildPublicFirebaseInitPayload(
+      {
+        projectId: FIREBASE_PUBLIC_CONFIG.projectId,
+        appId: FIREBASE_PUBLIC_CONFIG.appId,
+        apiKey: FIREBASE_PUBLIC_CONFIG.apiKey,
+        authDomain: FIREBASE_PUBLIC_CONFIG.authDomain,
+        storageBucket: FIREBASE_PUBLIC_CONFIG.storageBucket,
+        messagingSenderId: FIREBASE_PUBLIC_CONFIG.messagingSenderId,
+      },
+      requestHost
+    );
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(payload);
+  });
+
+  app.use(
+    '/__/auth',
+    express.raw({ type: '*/*', limit: '2mb' }),
+    async (req: Request, res: Response) => {
+      if (!FIREBASE_UPSTREAM_AUTH_HOST) {
+        return res.status(502).type('text/plain').send('Firebase auth upstream not configured');
+      }
+
+      const targetUrl = buildUpstreamFirebaseProxyUrl(FIREBASE_UPSTREAM_AUTH_HOST, req.originalUrl);
+      if (!targetUrl) {
+        return res.status(400).type('text/plain').send('Invalid Firebase auth helper path');
+      }
+
+      const protoHdr = req.headers['x-forwarded-proto'];
+      const proto =
+        typeof protoHdr === 'string' && protoHdr.length > 0
+          ? protoHdr.split(',')[0].trim()
+          : req.protocol || 'http';
+      const hostHdr = req.headers['x-forwarded-host'] || req.get('host') || `127.0.0.1:${PORT}`;
+      const requestHost = typeof hostHdr === 'string' ? hostHdr.split(',')[0].trim() : `127.0.0.1:${PORT}`;
+      const requestOrigin = `${proto}://${requestHost}`;
+
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 15_000);
+      try {
+        const method = req.method.toUpperCase();
+        const hasBody = method !== 'GET' && method !== 'HEAD';
+        const bodyBuf =
+          hasBody && Buffer.isBuffer(req.body) && req.body.length > 0 ? req.body : undefined;
+
+        const upstreamRes = await fetch(targetUrl.toString(), {
+          method,
+          headers: sanitizeProxyRequestHeaders(
+            req.headers as Record<string, string | string[] | undefined>
+          ),
+          body: bodyBuf ? new Uint8Array(bodyBuf) : undefined,
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+
+        const forwardHeaders = filterUpstreamResponseHeaders(
+          upstreamRes.headers.entries(),
+          FIREBASE_UPSTREAM_AUTH_HOST,
+          requestOrigin
+        );
+        for (const [k, v] of forwardHeaders) {
+          res.setHeader(k, v);
+        }
+
+        const rawSetCookies =
+          typeof (upstreamRes.headers as any).getSetCookie === 'function'
+            ? ((upstreamRes.headers as any).getSetCookie() as string[])
+            : upstreamRes.headers.get('set-cookie')
+              ? [upstreamRes.headers.get('set-cookie') as string]
+              : [];
+        if (rawSetCookies.length > 0) {
+          res.setHeader(
+            'Set-Cookie',
+            rawSetCookies.map((c) => rewriteSetCookieForFirstParty(c, FIREBASE_UPSTREAM_AUTH_HOST))
+          );
+        }
+
+        res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+        res.status(upstreamRes.status);
+        if (method === 'HEAD') {
+          return res.end();
+        }
+        const arrayBuf = await upstreamRes.arrayBuffer();
+        return res.send(Buffer.from(arrayBuf));
+      } catch (err: any) {
+        console.error('[Firebase Auth Proxy] Upstream request failed:', err?.message || err);
+        return res.status(502).type('text/plain').send('Failed to reach Firebase authentication helper');
+      } finally {
+        clearTimeout(timeout);
+      }
+    }
+  );
 
   // Enable JSON and URL-encoded body parser with generous limit for photo uploads
   app.use(express.json({ limit: '30mb' }));

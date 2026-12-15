@@ -10,6 +10,8 @@ import React, {
 } from 'react';
 import {
   GoogleAuthProvider,
+  UserCredential,
+  browserPopupRedirectResolver,
   createUserWithEmailAndPassword,
   getRedirectResult,
   onAuthStateChanged,
@@ -22,6 +24,10 @@ import {
   updateProfile,
   User as FirebaseUser,
 } from 'firebase/auth';
+import {
+  hasPendingGoogleRedirectFlag,
+  markGoogleRedirectPending,
+} from '../utils/firebaseAuthConfig';
 import { adminAuth, auth as firebaseAuth } from '../firebase';
 import {
   EMAIL_VERIFICATION_REQUIRED_MESSAGE,
@@ -340,8 +346,10 @@ interface FinanceContextType {
     rememberDevice: boolean,
     options?: { portal?: 'admin' | 'master_admin' }
   ) => Promise<{ success: boolean; error?: string }>;
+  googleRedirectPending: boolean;
   loginWithGoogleWorkspace: (options?: {
     preferRedirect?: boolean;
+    popupCredentialPromise?: Promise<UserCredential>;
   }) => Promise<{ success: boolean; error?: string; canOfferRedirectFallback?: boolean }>;
   retryWorkspaceLoad: () => Promise<{ success: boolean; error?: string }>;
   loginWithEmailPassword: (
@@ -998,6 +1006,9 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   const [error, setError] = useState<string | null>(null);
   const [authGateError, setAuthGateError] = useState<string | null>(null);
   const authGateErrorRef = useRef<string | null>(null);
+  const [googleRedirectPending, setGoogleRedirectPending] = useState<boolean>(() =>
+    hasPendingGoogleRedirectFlag()
+  );
   const [actionError, setActionError] = useState<string | null>(null);
 
   // Confirmed Toast State (never triggers optimistically before persistence completes)
@@ -1309,6 +1320,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
   const activeSyncPromiseRef = useRef<Promise<boolean> | null>(null);
   const refreshDataPromiseRef = useRef<Promise<void> | null>(null);
   const authActionInFlightRef = useRef<boolean>(false);
+  const googleAuthInFlightRef = useRef<boolean>(false);
   const lastSyncErrorRef = useRef<string | null>(null);
   const scheduleAdminCloudSyncRef = useRef<() => void>(() => {});
 
@@ -2678,21 +2690,44 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
 
     void (async () => {
       try {
-        const redirectResult = await getRedirectResult(firebaseAuth);
+        const redirectResult = await getRedirectResult(firebaseAuth, browserPopupRedirectResolver);
         if (!active) return;
         if (redirectResult?.user) {
-          localStorage.removeItem('kutumba_admin_token');
-          sessionStorage.removeItem('kutumba_admin_token');
-          setAuthToken(null);
-          authTokenRef.current = null;
-          const profile = applyFirebaseSessionUser(redirectResult.user);
-          await saveOfflineAuthCache({
-            firebaseUid: profile.uid,
-            firebaseEmail: profile.email,
-            firebaseDisplayName: profile.displayName,
-            lastAuthenticatedAt: getISTTimestamp(),
-          });
-          await refreshData();
+          authActionInFlightRef.current = true;
+          try {
+            localStorage.removeItem('kutumba_admin_token');
+            sessionStorage.removeItem('kutumba_admin_token');
+            setMasterAdminActive(false);
+            setAuthToken(null);
+            authTokenRef.current = null;
+            const profile = applyFirebaseSessionUser(redirectResult.user);
+            await saveOfflineAuthCache({
+              firebaseUid: profile.uid,
+              firebaseEmail: profile.email,
+              firebaseDisplayName: profile.displayName,
+              lastAuthenticatedAt: getISTTimestamp(),
+            });
+            await refreshData();
+            if (!active) return;
+            if (dbRef.current) {
+              void startTrackedSession({
+                uid: profile.uid,
+                firebaseUser: redirectResult.user,
+                displayName: profile.displayName,
+              });
+            } else {
+              const wsError =
+                authGateErrorRef.current ||
+                lastSyncErrorRef.current ||
+                'Google account signed in, but your financial workspace failed to load. Please retry.';
+              setAuthGateError(wsError);
+              authGateErrorRef.current = wsError;
+              setAuthRequired(true);
+              setLoading(false);
+            }
+          } finally {
+            authActionInFlightRef.current = false;
+          }
         }
       } catch (err: any) {
         if (!active) return;
@@ -2701,6 +2736,11 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         authGateErrorRef.current = msg;
         setAuthRequired(true);
         setLoading(false);
+      } finally {
+        markGoogleRedirectPending(false);
+        if (active) {
+          setGoogleRedirectPending(false);
+        }
       }
     })();
 
@@ -3504,7 +3544,15 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
 
   const loginWithGoogleWorkspace = async (options?: {
     preferRedirect?: boolean;
+    popupCredentialPromise?: Promise<UserCredential>;
   }): Promise<{ success: boolean; error?: string; canOfferRedirectFallback?: boolean }> => {
+    if (googleAuthInFlightRef.current) {
+      return {
+        success: false,
+        error: 'Google Sign-In is already in progress. Please finish or close the active sign-in window.',
+      };
+    }
+
     if (typeof navigator !== 'undefined' && !navigator.onLine) {
       return {
         success: false,
@@ -3521,6 +3569,24 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       };
     }
 
+    let directPopupPromise = options?.popupCredentialPromise;
+    let redirectProvider: GoogleAuthProvider | null = null;
+
+    if (options?.preferRedirect) {
+      redirectProvider = new GoogleAuthProvider();
+      redirectProvider.setCustomParameters({ prompt: 'select_account' });
+    } else if (!directPopupPromise) {
+      // Initiate popup synchronously on the click call stack before any state updates or awaits
+      const provider = new GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      directPopupPromise = signInWithPopup(
+        firebaseAuth,
+        provider,
+        browserPopupRedirectResolver
+      );
+    }
+
+    googleAuthInFlightRef.current = true;
     authActionInFlightRef.current = true;
     setPendingEmailVerification(null);
     setAuthGateError(null);
@@ -3535,15 +3601,18 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       setAuthToken(null);
       authTokenRef.current = null;
 
-      const provider = new GoogleAuthProvider();
-      provider.setCustomParameters({ prompt: 'select_account' });
-
-      if (options?.preferRedirect) {
-        await signInWithRedirect(firebaseAuth, provider);
+      if (options?.preferRedirect && redirectProvider) {
+        markGoogleRedirectPending(true);
+        setGoogleRedirectPending(true);
+        await signInWithRedirect(
+          firebaseAuth,
+          redirectProvider,
+          browserPopupRedirectResolver
+        );
         return { success: true };
       }
 
-      const cred = await signInWithPopup(firebaseAuth, provider);
+      const cred = await directPopupPromise!;
       const user = cred.user;
 
       const profile = {
@@ -3583,6 +3652,10 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
       });
       return { success: true };
     } catch (err: any) {
+      if (options?.preferRedirect) {
+        markGoogleRedirectPending(false);
+        setGoogleRedirectPending(false);
+      }
       const code = String(err?.code || '');
       const msg = mapFirebaseAuthError(err, 'google');
       setAuthGateError(msg);
@@ -3592,9 +3665,12 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         (code === 'auth/popup-blocked' ||
           code === 'auth/popup-closed-by-user' ||
           code === 'auth/cancelled-popup-request' ||
+          code === 'auth/web-storage-unsupported' ||
+          code === 'auth/operation-not-supported-in-this-environment' ||
           code === 'auth/internal-error');
       return { success: false, error: msg, canOfferRedirectFallback };
     } finally {
+      googleAuthInFlightRef.current = false;
       authActionInFlightRef.current = false;
     }
   };
@@ -3974,6 +4050,8 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
     lastUserAutoBackupISTRef.current = null;
     autoUserCloudBackupRetryAfterRef.current = 0;
     clearVerifiedUserRootCache();
+    markGoogleRedirectPending(false);
+    setGoogleRedirectPending(false);
     setPendingEmailVerification(null);
     if (accountModeRef.current === 'firebase_user' || firebaseAuth.currentUser) {
       await firebaseSignOut(firebaseAuth).catch(() => {});
@@ -7135,6 +7213,7 @@ export const FinanceProvider: React.FC<{ children: ReactNode }> = ({ children })
         masterAdminActive: demoMode ? false : masterAdminActive,
         setMasterAdminActive,
         loginAdmin,
+        googleRedirectPending,
         loginWithGoogleWorkspace,
         retryWorkspaceLoad,
         loginWithEmailPassword,

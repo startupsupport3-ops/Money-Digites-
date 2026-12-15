@@ -801,8 +801,14 @@ export function mapFirebaseAuthError(
   if (code === 'auth/popup-blocked') {
     return 'Sign-in popup was blocked by your browser. Allow popups for this site or use Redirect Sign-In.';
   }
-  if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+  if (code === 'auth/popup-closed-by-user') {
     return 'Google sign-in popup was closed before completing sign-in. Please select your Google account again or try Redirect Sign-In.';
+  }
+  if (code === 'auth/cancelled-popup-request') {
+    return 'Previous Google sign-in popup was cancelled because another sign-in request started. Please retry or try Redirect Sign-In.';
+  }
+  if (code === 'auth/redirect-cancelled-by-user' || code === 'auth/user-cancelled') {
+    return 'Google sign-in was cancelled before completing authorization. Please try again when ready.';
   }
   if (code === 'auth/unauthorized-domain') {
     const host =
@@ -824,8 +830,11 @@ export function mapFirebaseAuthError(
   if (code === 'auth/network-request-failed') {
     return 'Network error while contacting Google/Firebase authentication. Check your internet connection and retry.';
   }
-  if (code === 'auth/web-storage-unsupported') {
-    return 'Browser storage or cookies required for Google Sign-In are blocked. Enable cookies/site data or open in a regular browser tab.';
+  if (
+    code === 'auth/web-storage-unsupported' ||
+    code === 'auth/operation-not-supported-in-this-environment'
+  ) {
+    return 'Browser storage or cookies required for Google Sign-In are blocked. Enable cookies/site data, open in a regular browser tab, or try Redirect Sign-In.';
   }
   if (code === 'auth/user-disabled') {
     return 'This user account has been disabled in Firebase Authentication.';

@@ -135,6 +135,13 @@ registerRoute(
   'GET'
 );
 
+// Never cache Firebase Auth helper endpoints (/__/auth/*, /__/firebase/*)
+registerRoute(
+  ({ url }) => url.origin === self.location.origin && url.pathname.startsWith('/__/'),
+  new NetworkOnly(),
+  'GET'
+);
+
 // All other API endpoints stay network-only so financial data & auth never serve stale responses
 registerRoute(
   ({ url }) =>

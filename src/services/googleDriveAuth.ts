@@ -1,13 +1,20 @@
 import { initializeApp, getApps, getApp, FirebaseApp } from 'firebase/app';
 import {
   getAuth,
+  initializeAuth,
+  browserLocalPersistence,
+  browserSessionPersistence,
+  indexedDBLocalPersistence,
+  browserPopupRedirectResolver,
   GoogleAuthProvider,
   signInWithPopup,
   onAuthStateChanged,
   signOut,
   User,
+  Auth,
 } from 'firebase/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { resolveFirebaseClientConfig } from '../utils/firebaseAuthConfig';
 
 // Least-privilege scope: strictly manages files/folders created by Kutumba Finance in Google Drive.
 export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
@@ -15,16 +22,35 @@ export const DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as co
 // Isolated secondary Firebase Auth app dedicated exclusively to Google Drive OAuth,
 // preventing Drive connection/disconnection from interfering with the user's primary workspace login.
 const DRIVE_APP_NAME = 'kutumba-drive-oauth';
+const resolvedDriveConfig = resolveFirebaseClientConfig(firebaseConfig);
 
 let driveAppInstance: FirebaseApp | null = null;
 function getDriveFirebaseApp(): FirebaseApp {
   if (driveAppInstance) return driveAppInstance;
   const existing = getApps().find((a) => a.name === DRIVE_APP_NAME);
-  driveAppInstance = existing ? getApp(DRIVE_APP_NAME) : initializeApp(firebaseConfig, DRIVE_APP_NAME);
+  driveAppInstance = existing
+    ? getApp(DRIVE_APP_NAME)
+    : initializeApp(resolvedDriveConfig, DRIVE_APP_NAME);
   return driveAppInstance;
 }
 
-const driveAuth = getAuth(getDriveFirebaseApp());
+function initDriveAuth(app: FirebaseApp): Auth {
+  if (typeof window === 'undefined') return getAuth(app);
+  try {
+    return initializeAuth(app, {
+      popupRedirectResolver: browserPopupRedirectResolver,
+      persistence: [
+        indexedDBLocalPersistence,
+        browserLocalPersistence,
+        browserSessionPersistence,
+      ],
+    });
+  } catch {
+    return getAuth(app);
+  }
+}
+
+const driveAuth = initDriveAuth(getDriveFirebaseApp());
 const provider = new GoogleAuthProvider();
 DRIVE_SCOPES.forEach((scope) => provider.addScope(scope));
 provider.setCustomParameters({
@@ -75,13 +101,16 @@ export async function signInToGoogleDrive(): Promise<{
   email: string | null;
   displayName: string | null;
 }> {
+  if (isSigningIn) {
+    throw new Error('Google Drive authorization is already open. Please finish or close the existing popup.');
+  }
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     throw new Error('Internet connection is required to authorize Google Drive.');
   }
 
   isSigningIn = true;
   try {
-    const result = await signInWithPopup(driveAuth, provider);
+    const result = await signInWithPopup(driveAuth, provider, browserPopupRedirectResolver);
     const credential = GoogleAuthProvider.credentialFromResult(result);
     if (!credential?.accessToken) {
       throw new Error('Google authorization did not return a Drive access token.');
