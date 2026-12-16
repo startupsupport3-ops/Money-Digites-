@@ -1232,5 +1232,139 @@ export async function resolveBackupServiceErrorApi(params: {
   return data.status;
 }
 
+export type AdminUsageDriveAuthMode =
+  | 'oauth_refresh_token'
+  | 'service_account'
+  | 'not_configured';
 
+export interface AdminUsageDriveSyncStatus {
+  configured: boolean;
+  authMode: AdminUsageDriveAuthMode;
+  adminEmail: string | null;
+  verifiedDriveEmail: string | null;
+  folderName: string;
+  fileName: string;
+  driveFolderId: string | null;
+  driveFileId: string | null;
+  startupRestored: boolean;
+  startupRestoredAt: string | null;
+  startupRestoreMessage: string | null;
+  lastSavedAt: string | null;
+  lastSaveReason: 'login' | 'scheduled' | 'manual' | 'startup_backfill' | null;
+  lastError: string | null;
+  saveCount: number;
+  syncInProgress: boolean;
+  intervalMinutes: number;
+  nextScheduledSaveAt: string | null;
+  storageMode: 'google_drive_primary';
+}
 
+export interface UsageLogLoginEvent {
+  id: string;
+  sessionId: string;
+  uid: string;
+  email: string | null;
+  userName: string;
+  loginMethod: 'Google' | 'Email' | 'Admin';
+  dateIST: string;
+  timestamp: string;
+  isNewUser: boolean;
+  userType: 'new' | 'returning';
+  deviceLabel: string | null;
+}
+
+export interface AdminUsageDailyActivePoint {
+  dateIST: string;
+  label: string;
+  activeUsers: number;
+  totalLogins: number;
+  newUsers: number;
+  returningLogins: number;
+}
+
+export interface AdminUsageLiveSummaryResponse {
+  generatedAt: string;
+  todayDateIST: string;
+  totalLoginsSinceStart: number;
+  totalUniqueUsers: number;
+  loginsToday: number;
+  uniqueUsersToday: number;
+  newUsersToday: number;
+  returningLoginsToday: number;
+  last30DaysDailyActiveUsers: AdminUsageDailyActivePoint[];
+  recentLogins: UsageLogLoginEvent[];
+  driveSync: AdminUsageDriveSyncStatus;
+}
+
+export async function fetchAdminUsageTrackingSummary(params: {
+  adminToken: string | null;
+  limit?: number;
+}): Promise<AdminUsageLiveSummaryResponse> {
+  const limit = Math.max(1, Math.min(500, params.limit ?? 100));
+  const res = await fetch(`/api/admin/usage-tracking?limit=${limit}`, {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: buildAdminAuthHeaders(params.adminToken, false),
+  });
+  const data = (await res.json().catch(() => ({}))) as Partial<AdminUsageLiveSummaryResponse> & {
+    error?: string;
+  };
+  if (!res.ok || typeof data.totalLoginsSinceStart !== 'number') {
+    throw new Error(data.error || 'Failed to load live admin usage summary.');
+  }
+  return data as AdminUsageLiveSummaryResponse;
+}
+
+export async function syncAdminUsageTrackingToDrive(params: {
+  adminToken: string | null;
+}): Promise<{
+  ok: boolean;
+  error?: string;
+  status?: AdminUsageDriveSyncStatus;
+  summary?: AdminUsageLiveSummaryResponse;
+}> {
+  const res = await fetch('/api/admin/usage-tracking/sync', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: buildAdminAuthHeaders(params.adminToken, true),
+    body: JSON.stringify({}),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    error?: string;
+    status?: AdminUsageDriveSyncStatus;
+    summary?: AdminUsageLiveSummaryResponse;
+  };
+  return {
+    ok: res.ok && Boolean(data.ok),
+    error: data.error,
+    status: data.status,
+    summary: data.summary,
+  };
+}
+
+export async function restoreAdminUsageTrackingFromDrive(params: {
+  adminToken: string | null;
+}): Promise<{
+  restored: boolean;
+  error?: string;
+  summary?: AdminUsageLiveSummaryResponse;
+}> {
+  const res = await fetch('/api/admin/usage-tracking/restore', {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: buildAdminAuthHeaders(params.adminToken, true),
+    body: JSON.stringify({}),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    restored?: boolean;
+    error?: string;
+    summary?: AdminUsageLiveSummaryResponse;
+  };
+  return {
+    restored: res.ok && Boolean(data.restored),
+    error: data.error,
+    summary: data.summary,
+  };
+}

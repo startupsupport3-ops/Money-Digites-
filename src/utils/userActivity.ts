@@ -101,6 +101,8 @@ export interface UserLoginSessionRecord {
   osName?: string | null;
   deviceType?: DeviceCategory;
   activeIntervals?: ActiveIntervalSpan[];
+  isNewUser?: boolean;
+  userType?: 'new' | 'returning';
 }
 
 export type UsageLimitStatus = 'No limit' | 'Within limit' | 'Near limit' | 'Limit reached';
@@ -286,6 +288,8 @@ export interface LoginHistoryRow {
   browserName: string | null;
   osName: string | null;
   deviceType: DeviceCategory;
+  isNewUser?: boolean;
+  userType?: 'new' | 'returning';
 }
 
 export interface CalendarCustomerUsageItem {
@@ -1065,6 +1069,8 @@ export function normalizeActivityStore(raw: unknown): UserActivityStore {
         osName: clampOptStr(s.osName, 60),
         deviceType: normalizeDeviceType(s.deviceType),
         activeIntervals: normalizeActiveIntervals(s.activeIntervals),
+        ...(typeof s.isNewUser === 'boolean' ? { isNewUser: s.isNewUser } : {}),
+        ...(s.userType === 'new' || s.userType === 'returning' ? { userType: s.userType } : {}),
       };
       sessionMap.set(normalized.sessionId, normalized);
     }
@@ -1778,6 +1784,7 @@ export function recordUserLogin(
     deviceInfo?: DeviceMetadataInfo | null;
     userAgent?: string | null;
     resumeOnRefresh?: boolean;
+    knownReturningUser?: boolean;
     nowMs?: number;
   }
 ): { store: UserActivityStore; session: UserLoginSessionRecord; deduplicated: boolean } {
@@ -1789,6 +1796,12 @@ export function recordUserLogin(
   const method = normalizeLoginMethod(params.loginMethod);
   const parsedDevice = parseDeviceMetadata(params.userAgent, params.deviceInfo);
   const effectiveIdleTimeoutMs = getEffectiveIdleTimeoutMs(store);
+
+  const preExistingUser = store.users[params.uid];
+  const hadPriorLoginInStore = Boolean(
+    preExistingUser && (preExistingUser.totalLogins > 0 || Boolean(preExistingUser.firstLoginAt))
+  );
+  const isReturningUser = Boolean(params.knownReturningUser) || hadPriorLoginInStore;
 
   recordUserRegistration(store, {
     uid: params.uid,
@@ -1890,6 +1903,8 @@ export function recordUserLogin(
     osName: parsedDevice.osName || null,
     deviceType: parsedDevice.deviceType || 'Unknown',
     activeIntervals: [],
+    isNewUser: !isReturningUser,
+    userType: isReturningUser ? 'returning' : 'new',
   };
 
   store.sessions.push(newSession);
@@ -2926,6 +2941,8 @@ export function computeActivityDashboardData(
       browserName: s.browserName || null,
       osName: s.osName || null,
       deviceType: s.deviceType || 'Unknown',
+      isNewUser: typeof s.isNewUser === 'boolean' ? s.isNewUser : undefined,
+      userType: s.userType || (typeof s.isNewUser === 'boolean' ? (s.isNewUser ? 'new' : 'returning') : undefined),
     }));
 
   const rawPageSize = options?.pageSize ? Math.max(1, Math.min(200, Math.floor(options.pageSize))) : 50;

@@ -1,10 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFinance } from '../context/FinanceContext';
 import {
+  AdminUsageDailyActivePoint,
+  AdminUsageLiveSummaryResponse,
   executeAdminBackupRetentionCleanup,
   fetchAdminBackupControlCenter,
+  fetchAdminUsageTrackingSummary,
   fetchAdminUserActivityReport,
   mergeAdminCloudActivityToServer,
+  restoreAdminUsageTrackingFromDrive,
+  syncAdminUsageTrackingToDrive,
   updateAdminActivityConfig,
 } from '../utils/activityTrackerClient';
 import { loadCustomerActivitySessionsFromFirestore } from '../services/adminFirestoreDb';
@@ -49,11 +54,14 @@ import {
   BarChart3,
   Calendar,
   CalendarDays,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronUp,
   Clock,
+  Cloud,
+  CloudOff,
   Download,
   Eye,
   FileSpreadsheet,
@@ -64,6 +72,7 @@ import {
   LogIn,
   Monitor,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldCheck,
   Sliders,
@@ -71,7 +80,9 @@ import {
   Smartphone,
   Tablet,
   Timer,
+  Upload,
   UserCheck,
+  UserPlus,
   UserX,
   Users,
   X,
@@ -176,6 +187,16 @@ export const UserLoginActivityPanel: React.FC<UserLoginActivityPanelProps> = ({
   const [backupControlError, setBackupControlError] = useState<string | null>(null);
   const [backupCleanupBusy, setBackupCleanupBusy] = useState(false);
 
+  const [usageSummary, setUsageSummary] = useState<AdminUsageLiveSummaryResponse | null>(null);
+  const [usageSyncing, setUsageSyncing] = useState(false);
+  const [usageRestoring, setUsageRestoring] = useState(false);
+  const [usageActionNotice, setUsageActionNotice] = useState<{
+    tone: 'success' | 'error';
+    text: string;
+  } | null>(null);
+  const [hoveredDauPoint, setHoveredDauPoint] = useState<AdminUsageDailyActivePoint | null>(null);
+  const [recentLoginsLimit, setRecentLoginsLimit] = useState<15 | 50 | 100>(15);
+
   // Strict client guard: never mount or fetch for regular users
   const authorized = accountMode === 'admin' && isAdmin;
 
@@ -204,24 +225,30 @@ export const UserLoginActivityPanel: React.FC<UserLoginActivityPanelProps> = ({
           }
         }
 
-        const data = await fetchAdminUserActivityReport({
-          adminToken,
-          search: debouncedSearch,
-          datePreset,
-          fromDate: datePreset === 'custom' ? fromDate : undefined,
-          toDate: datePreset === 'custom' ? toDate : undefined,
-          weekStart,
-          monthKey,
-          yearKey,
-          calendarMode,
-          sortBy,
-          uid: selectedUid || undefined,
-          page,
-          pageSize,
-          userPage,
-          userPageSize,
-        });
+        const [data, liveUsage] = await Promise.all([
+          fetchAdminUserActivityReport({
+            adminToken,
+            search: debouncedSearch,
+            datePreset,
+            fromDate: datePreset === 'custom' ? fromDate : undefined,
+            toDate: datePreset === 'custom' ? toDate : undefined,
+            weekStart,
+            monthKey,
+            yearKey,
+            calendarMode,
+            sortBy,
+            uid: selectedUid || undefined,
+            page,
+            pageSize,
+            userPage,
+            userPageSize,
+          }),
+          fetchAdminUsageTrackingSummary({ adminToken, limit: 100 }).catch(() => null),
+        ]);
         setReport(data);
+        if (liveUsage) {
+          setUsageSummary(liveUsage);
+        }
       } catch (err: any) {
         if (!options?.silent) {
           setError(err?.message || 'Unable to load User Login Activity right now.');
@@ -308,6 +335,73 @@ export const UserLoginActivityPanel: React.FC<UserLoginActivityPanelProps> = ({
     },
     [authorized, backupCleanupBusy, getAdminAuthToken, loadBackupControlCenter]
   );
+
+  const handleSyncUsageToDrive = useCallback(async () => {
+    if (!authorized || usageSyncing) return;
+    setUsageSyncing(true);
+    setUsageActionNotice(null);
+    try {
+      const res = await syncAdminUsageTrackingToDrive({
+        adminToken: getAdminAuthToken(),
+      });
+      if (res.summary) {
+        setUsageSummary(res.summary);
+      }
+      if (res.ok) {
+        setUsageActionNotice({
+          tone: 'success',
+          text: `Saved usage_log.json to Google Drive (${res.status?.folderName || 'TM Cash Flow Admin'}).`,
+        });
+      } else {
+        setUsageActionNotice({
+          tone: 'error',
+          text: res.error || 'Could not save usage_log.json to Google Drive.',
+        });
+      }
+    } catch (err: any) {
+      setUsageActionNotice({
+        tone: 'error',
+        text: err?.message || 'Could not save usage_log.json to Google Drive.',
+      });
+    } finally {
+      setUsageSyncing(false);
+    }
+  }, [authorized, usageSyncing, getAdminAuthToken]);
+
+  const handleRestoreUsageFromDrive = useCallback(async () => {
+    if (!authorized || usageRestoring) return;
+    setUsageRestoring(true);
+    setUsageActionNotice(null);
+    try {
+      const res = await restoreAdminUsageTrackingFromDrive({
+        adminToken: getAdminAuthToken(),
+      });
+      if (res.summary) {
+        setUsageSummary(res.summary);
+      }
+      if (res.restored) {
+        setUsageActionNotice({
+          tone: 'success',
+          text:
+            res.summary?.driveSync?.startupRestoreMessage ||
+            'Restored latest usage_log.json totals from Google Drive.',
+        });
+        await loadActivity({ syncCloudFirst: false, silent: true });
+      } else {
+        setUsageActionNotice({
+          tone: 'error',
+          text: res.error || 'Could not restore usage_log.json from Google Drive.',
+        });
+      }
+    } catch (err: any) {
+      setUsageActionNotice({
+        tone: 'error',
+        text: err?.message || 'Could not restore usage_log.json from Google Drive.',
+      });
+    } finally {
+      setUsageRestoring(false);
+    }
+  }, [authorized, usageRestoring, getAdminAuthToken, loadActivity]);
 
   const openCustomerProfile = useCallback(
     async (uid: string) => {
@@ -1213,6 +1307,395 @@ export const UserLoginActivityPanel: React.FC<UserLoginActivityPanelProps> = ({
       {/* TAB 1: CUSTOMERS & SESSIONS */}
       {panelTab === 'overview' && (
         <>
+          {/* LIVE APP USAGE SUMMARY + 30-DAY DAU + GOOGLE DRIVE LOG */}
+          {usageSummary && (
+            <section
+              data-testid="admin-usage-live-summary"
+              className="rounded-3xl border border-[#D6B46A]/65 bg-white/95 backdrop-blur-xs p-5 sm:p-6 shadow-xs space-y-5"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="p-1.5 rounded-xl bg-[#064E3B] text-[#FDE68A]">
+                      <Activity className="w-4 h-4" />
+                    </span>
+                    <h4 className="font-extrabold font-display text-[#173B32] text-sm sm:text-base">
+                      Live App Usage Summary &amp; Google Drive Persistence
+                    </h4>
+                    {usageSummary.driveSync.configured ? (
+                      <span
+                        data-testid="usage-drive-status-badge"
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-emerald-50 text-[#064E3B] border border-emerald-200"
+                      >
+                        <Cloud className="w-3 h-3 text-[#087F5B]" />
+                        Drive Active ({usageSummary.driveSync.folderName} / {usageSummary.driveSync.fileName})
+                      </span>
+                    ) : (
+                      <span
+                        data-testid="usage-drive-status-badge"
+                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
+                      >
+                        <CloudOff className="w-3 h-3" />
+                        Drive Env Setup Pending
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] text-slate-600 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span>
+                      Auto-saves after every login &amp; every{' '}
+                      <strong className="text-[#173B32]">
+                        {usageSummary.driveSync.intervalMinutes} mins
+                      </strong>
+                    </span>
+                    {(usageSummary.driveSync.verifiedDriveEmail || usageSummary.driveSync.adminEmail) && (
+                      <span>
+                        • Drive:{' '}
+                        <strong className="text-[#087F5B]">
+                          {usageSummary.driveSync.verifiedDriveEmail ||
+                            usageSummary.driveSync.adminEmail}
+                        </strong>
+                      </span>
+                    )}
+                    {usageSummary.driveSync.lastSavedAt && (
+                      <span>
+                        • Last saved:{' '}
+                        <strong className="text-[#173B32]">
+                          {formatISTDateTimeDisplay(usageSummary.driveSync.lastSavedAt)}
+                        </strong>{' '}
+                        ({usageSummary.driveSync.saveCount} saves)
+                      </span>
+                    )}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => void handleRestoreUsageFromDrive()}
+                    disabled={usageRestoring || usageSyncing || !usageSummary.driveSync.configured}
+                    data-testid="restore-usage-drive-btn"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-[#E3EAE5] bg-[#F8FAF8] px-3 py-1.5 text-xs font-bold text-[#173B32] hover:bg-[#EEF3F0] disabled:opacity-50 transition"
+                  >
+                    <RotateCcw className={`w-3.5 h-3.5 text-[#087F5B] ${usageRestoring ? 'animate-spin' : ''}`} />
+                    <span>{usageRestoring ? 'Restoring...' : 'Restore from Drive'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleSyncUsageToDrive()}
+                    disabled={usageSyncing || usageRestoring || !usageSummary.driveSync.configured}
+                    data-testid="sync-usage-drive-btn"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#064E3B] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#087F5B] disabled:opacity-50 transition shadow-2xs"
+                  >
+                    <Upload className={`w-3.5 h-3.5 text-[#FDE68A] ${usageSyncing ? 'animate-pulse' : ''}`} />
+                    <span>{usageSyncing ? 'Saving...' : 'Save usage_log.json'}</span>
+                  </button>
+                </div>
+              </div>
+
+              {usageActionNotice && (
+                <div
+                  className={`flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold ${
+                    usageActionNotice.tone === 'success'
+                      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                      : 'border-rose-200 bg-rose-50 text-rose-700'
+                  }`}
+                >
+                  {usageActionNotice.tone === 'success' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 text-[#087F5B]" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{usageActionNotice.text}</span>
+                </div>
+              )}
+
+              {!usageSummary.driveSync.configured && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/75 px-3.5 py-2.5 text-[11px] text-amber-900 leading-relaxed">
+                  <strong>Persistent Render Free Storage:</strong> Add{' '}
+                  <code className="font-mono font-bold">ADMIN_USAGE_DRIVE_EMAIL</code> and either{' '}
+                  <code className="font-mono font-bold">ADMIN_DRIVE_REFRESH_TOKEN</code> (with OAuth
+                  client ID/secret) or{' '}
+                  <code className="font-mono font-bold">ADMIN_DRIVE_SERVICE_ACCOUNT_JSON</code> in
+                  Render Environment Variables so{' '}
+                  <code className="font-mono font-bold">
+                    {usageSummary.driveSync.folderName}/{usageSummary.driveSync.fileName}
+                  </code>{' '}
+                  persists across Render restarts.
+                </div>
+              )}
+
+              {usageSummary.driveSync.configured && usageSummary.driveSync.lastError && (
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2 text-[11px] font-semibold text-rose-700 flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>Drive sync notice: {usageSummary.driveSync.lastError}</span>
+                </div>
+              )}
+
+              {/* 4 Headline Live Usage KPIs */}
+              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="rounded-2xl border border-[#E3EAE5] bg-[#F8FAF8] p-3.5">
+                  <div className="flex items-center justify-between gap-2 text-[#173B32]/75">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">
+                      Total Logins (All-Time)
+                    </span>
+                    <LogIn className="w-4 h-4 text-[#087F5B] shrink-0" />
+                  </div>
+                  <p
+                    className="text-xl sm:text-2xl font-black text-[#173B32] mt-1 tabular-nums"
+                    data-testid="usage-total-logins-since-start"
+                  >
+                    {usageSummary.totalLoginsSinceStart}
+                  </p>
+                  <p className="text-[10.5px] text-slate-600 mt-0.5">
+                    {usageSummary.driveSync.startupRestored
+                      ? 'Continuously restored from Drive'
+                      : 'Lifetime tracked logins'}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#E3EAE5] bg-[#F8FAF8] p-3.5">
+                  <div className="flex items-center justify-between gap-2 text-[#173B32]/75">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">
+                      Total Unique Users
+                    </span>
+                    <Users className="w-4 h-4 text-[#087F5B] shrink-0" />
+                  </div>
+                  <p
+                    className="text-xl sm:text-2xl font-black text-[#173B32] mt-1 tabular-nums"
+                    data-testid="usage-total-unique-users"
+                  >
+                    {usageSummary.totalUniqueUsers}
+                  </p>
+                  <p className="text-[10.5px] text-slate-600 mt-0.5">
+                    Distinct user emails &amp; accounts
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#087F5B]/30 bg-[#EEF3F0]/75 p-3.5">
+                  <div className="flex items-center justify-between gap-2 text-[#087F5B]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">
+                      Logins Today (IST)
+                    </span>
+                    <UserPlus className="w-4 h-4 shrink-0" />
+                  </div>
+                  <p
+                    className="text-xl sm:text-2xl font-black text-[#064E3B] mt-1 tabular-nums"
+                    data-testid="usage-logins-today"
+                  >
+                    {usageSummary.loginsToday}
+                  </p>
+                  <p className="text-[10.5px] text-[#173B32]/80 mt-0.5 tabular-nums">
+                    {usageSummary.uniqueUsersToday} active users • {usageSummary.newUsersToday} new •{' '}
+                    {usageSummary.returningLoginsToday} returning
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-[#D6B46A]/50 bg-[#FDF8EC]/75 p-3.5">
+                  <div className="flex items-center justify-between gap-2 text-[#8C6D23]">
+                    <span className="text-[11px] font-bold uppercase tracking-wider">
+                      30-Day Active Peak
+                    </span>
+                    <BarChart3 className="w-4 h-4 shrink-0" />
+                  </div>
+                  {(() => {
+                    const days = usageSummary.last30DaysDailyActiveUsers || [];
+                    const peakDau = days.reduce((mx, d) => Math.max(mx, d.activeUsers), 0);
+                    const totalDauSum = days.reduce((sum, d) => sum + d.activeUsers, 0);
+                    const avgDau = days.length > 0 ? (totalDauSum / days.length).toFixed(1) : '0.0';
+                    return (
+                      <>
+                        <p
+                          className="text-xl sm:text-2xl font-black text-[#173B32] mt-1 tabular-nums"
+                          data-testid="usage-30d-peak-dau"
+                        >
+                          {peakDau}
+                        </p>
+                        <p className="text-[10.5px] text-[#8C6D23] mt-0.5 tabular-nums">
+                          Avg {avgDau} daily active users / day
+                        </p>
+                      </>
+                    );
+                  })()}
+                </div>
+              </div>
+
+              {/* 30-Day Daily Active Users Chart */}
+              <div
+                data-testid="dau-30-days-chart"
+                className="rounded-2xl border border-[#E3EAE5] bg-[#F8FAF8] p-4 space-y-3"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h5 className="text-xs sm:text-sm font-extrabold font-display text-[#173B32]">
+                      Daily Active Users — Last 30 Days (IST)
+                    </h5>
+                    <p className="text-[11px] text-slate-500">
+                      Unique active users logged in per day over the trailing 30-day window
+                    </p>
+                  </div>
+                  {(() => {
+                    const days = usageSummary.last30DaysDailyActiveUsers || [];
+                    const activePoint = hoveredDauPoint || days[days.length - 1] || null;
+                    if (!activePoint) return null;
+                    return (
+                      <div className="rounded-xl border border-[#E3EAE5] bg-white px-3 py-1.5 text-[11px] text-[#173B32] tabular-nums">
+                        <strong className="text-[#064E3B]">{activePoint.dateIST}</strong>:{' '}
+                        <strong>{activePoint.activeUsers}</strong> active user(s),{' '}
+                        <strong>{activePoint.totalLogins}</strong> login(s) ({activePoint.newUsers}{' '}
+                        new / {activePoint.returningLogins} returning)
+                      </div>
+                    );
+                  })()}
+                </div>
+
+                {(() => {
+                  const days = usageSummary.last30DaysDailyActiveUsers || [];
+                  const maxActive = Math.max(1, ...days.map((d) => d.activeUsers));
+                  return (
+                    <div>
+                      <div className="h-28 flex items-end gap-1 sm:gap-1.5 pt-2">
+                        {days.map((pt) => {
+                          const heightPct =
+                            pt.activeUsers > 0
+                              ? Math.max(12, Math.round((pt.activeUsers / maxActive) * 100))
+                              : 5;
+                          const isToday = pt.dateIST === usageSummary.todayDateIST;
+                          const isHovered = hoveredDauPoint?.dateIST === pt.dateIST;
+                          return (
+                            <button
+                              key={pt.dateIST}
+                              type="button"
+                              onMouseEnter={() => setHoveredDauPoint(pt)}
+                              onFocus={() => setHoveredDauPoint(pt)}
+                              title={`${pt.dateIST}: ${pt.activeUsers} active user(s), ${pt.totalLogins} login(s)`}
+                              aria-label={`${pt.dateIST}: ${pt.activeUsers} daily active users, ${pt.totalLogins} logins`}
+                              className="flex-1 h-full flex flex-col justify-end items-center group focus:outline-none"
+                            >
+                              <span
+                                style={{ height: `${heightPct}%` }}
+                                className={`w-full rounded-t-md transition-all ${
+                                  pt.activeUsers === 0
+                                    ? 'bg-slate-200/80 group-hover:bg-slate-300'
+                                    : isToday
+                                      ? 'bg-[#064E3B] ring-1 ring-[#D6B46A] group-hover:bg-[#087F5B]'
+                                      : isHovered
+                                        ? 'bg-[#087F5B]'
+                                        : 'bg-[#087F5B]/75 group-hover:bg-[#064E3B]'
+                                }`}
+                              />
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {days.length > 0 && (
+                        <div className="flex items-center justify-between text-[10px] font-semibold text-slate-500 mt-1.5 tabular-nums">
+                          <span>{days[0].label}</span>
+                          <span>{days[Math.floor(days.length / 2)]?.label}</span>
+                          <span className="font-bold text-[#064E3B]">
+                            Today ({days[days.length - 1].label})
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+              </div>
+
+              {/* Recent Logins Table */}
+              <div className="rounded-2xl border border-[#E3EAE5] overflow-hidden bg-white">
+                <div className="px-4 py-3 bg-[#F8FAF8] border-b border-[#E3EAE5] flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h5 className="text-xs sm:text-sm font-extrabold font-display text-[#173B32]">
+                      Recent Logins Log (Email, Date &amp; Time, New vs Returning)
+                    </h5>
+                    <p className="text-[11px] text-slate-500">
+                      Synchronized continuously to{' '}
+                      <code className="font-mono">
+                        {usageSummary.driveSync.folderName}/{usageSummary.driveSync.fileName}
+                      </code>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {([15, 50, 100] as const).map((cnt) => (
+                      <button
+                        key={cnt}
+                        type="button"
+                        onClick={() => setRecentLoginsLimit(cnt)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition ${
+                          recentLoginsLimit === cnt
+                            ? 'bg-[#064E3B] text-white border-[#064E3B]'
+                            : 'bg-white text-[#173B32] border-[#E3EAE5] hover:bg-[#EEF3F0]'
+                        }`}
+                      >
+                        Last {cnt}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {usageSummary.recentLogins.length === 0 ? (
+                  <div className="p-6 text-center text-xs text-slate-500">
+                    No logins recorded yet. Each user login will appear here and save automatically
+                    to Google Drive.
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table
+                      data-testid="recent-logins-tracking-table"
+                      className="w-full text-left border-collapse text-xs"
+                    >
+                      <thead>
+                        <tr className="border-b border-[#E3EAE5] bg-[#FAF8F3] text-[10.5px] font-bold uppercase tracking-wider text-[#173B32]/75">
+                          <th className="py-2.5 px-3.5">Email / User</th>
+                          <th className="py-2.5 px-3.5">Date &amp; Time (IST)</th>
+                          <th className="py-2.5 px-3.5">Status</th>
+                          <th className="py-2.5 px-3.5">Method</th>
+                          <th className="py-2.5 px-3.5 hidden sm:table-cell">Device</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#E3EAE5]">
+                        {usageSummary.recentLogins.slice(0, recentLoginsLimit).map((ev) => (
+                          <tr key={ev.id} className="hover:bg-[#F8FAF8]/80 transition">
+                            <td className="py-2.5 px-3.5">
+                              <p className="font-bold text-[#173B32] break-all">
+                                {ev.email || ev.userName || ev.uid}
+                              </p>
+                              {ev.userName && ev.email && ev.userName !== ev.email && (
+                                <p className="text-[10.5px] text-slate-500">{ev.userName}</p>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3.5 whitespace-nowrap tabular-nums text-[#173B32]">
+                              <span className="font-semibold">
+                                {formatISTDateTimeDisplay(ev.timestamp)}
+                              </span>
+                            </td>
+                            <td className="py-2.5 px-3.5 whitespace-nowrap">
+                              {ev.userType === 'new' || ev.isNewUser ? (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-extrabold bg-emerald-50 text-[#064E3B] border border-emerald-200">
+                                  New User
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10.5px] font-bold bg-[#FDF8EC] text-[#8C6D23] border border-[#D6B46A]/55">
+                                  Returning
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2.5 px-3.5 whitespace-nowrap">
+                              {renderMethodBadge(ev.loginMethod)}
+                            </td>
+                            <td className="py-2.5 px-3.5 hidden sm:table-cell text-slate-600 max-w-[200px] truncate">
+                              {ev.deviceLabel || '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+
           {/* CUSTOMER-WISE USAGE SUMMARY TABLE */}
           <div className="rounded-3xl border border-[#E3EAE5] bg-white overflow-hidden shadow-xs">
             <div className="px-5 py-3.5 bg-[#F8FAF8] border-b border-[#E3EAE5] flex flex-wrap items-center justify-between gap-2">

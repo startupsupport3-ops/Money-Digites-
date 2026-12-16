@@ -131,6 +131,12 @@ import { checkMutationPermission } from './src/utils/rbac';
 import { answerAiCoachQuestion, computeAiCoachMetrics } from './src/utils/aiCoachEngine';
 import { verifyAndSyncServiceConfig } from './src/utils/backupService';
 import { createBackupServiceRouter } from './src/utils/backupServiceRouter';
+import {
+  backfillUsageLogFromActivityStore,
+  createAdminUsageTrackerManager,
+  getAdminUsageDriveConfig,
+  hasUserLoggedInBefore,
+} from './src/utils/adminUsageDriveStore';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -4214,6 +4220,39 @@ async function startServer() {
     saveUserActivityStore(DATA_DIR, userActivityStore);
   }
 
+  const adminUsageTracker = createAdminUsageTrackerManager({
+    getActivityStore: () => userActivityStore,
+    applyMergedActivityStore: (merged) => {
+      userActivityStore.users = merged.users;
+      userActivityStore.sessions = merged.sessions;
+      userActivityStore.usageLimits = merged.usageLimits;
+      userActivityStore.monitoringAuditLogs = merged.monitoringAuditLogs;
+      userActivityStore.backupHealthByUid = merged.backupHealthByUid;
+      userActivityStore.backupAuditLogs = merged.backupAuditLogs;
+    },
+  });
+
+  // Restore usage_log.json from Admin Google Drive FIRST so totals never reset to zero on Render restarts
+  const startupDriveRestore = await Promise.race([
+    adminUsageTracker.restoreFromDriveOnStartup(),
+    new Promise<{ restored: boolean; error?: string }>((resolve) =>
+      setTimeout(
+        () =>
+          resolve({
+            restored: false,
+            error: 'Startup Google Drive restore timed out after 12s; background sync will retry.',
+          }),
+        12_000
+      )
+    ),
+  ]);
+  if (startupDriveRestore.restored) {
+    const postRestoreSweep = sweepStaleActivitySessions(userActivityStore, Date.now());
+    if (postRestoreSweep.sweptCount > 0) {
+      saveUserActivityStore(DATA_DIR, userActivityStore);
+    }
+  }
+
   const authenticateActivityActor = async (req: Request) => {
     if (isValidAdminRequest(req)) {
       return {
@@ -4296,6 +4335,12 @@ async function startServer() {
       });
     }
 
+    const knownReturningUser = hasUserLoggedInBefore(
+      adminUsageTracker.getDocument(),
+      { uid: actor.uid, email: actor.email },
+      userActivityStore
+    );
+
     const loginRes = recordUserLogin(userActivityStore, {
       sessionId,
       uid: actor.uid,
@@ -4306,6 +4351,7 @@ async function startServer() {
       deviceInfo: rawDev,
       userAgent: typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null,
       resumeOnRefresh,
+      knownReturningUser,
       nowMs,
     });
     if (req.body?.usageStats && typeof req.body.usageStats === 'object') {
@@ -4313,8 +4359,29 @@ async function startServer() {
     }
     saveUserActivityStore(DATA_DIR, userActivityStore);
 
+    const usageLogRes = adminUsageTracker.recordLogin({
+      sessionId,
+      uid: actor.uid,
+      email: actor.email,
+      userName: rawName || actor.displayName,
+      loginMethod: method,
+      deviceLabel: loginRes.session?.deviceLabel || null,
+      knownReturningUser,
+      nowMs,
+    });
+    if (!loginRes.deduplicated || !usageLogRes.deduplicated) {
+      void adminUsageTracker.syncNow('login');
+    }
+
     const closeProof = createSessionCloseProof(sessionId, actor.uid, SYNC_HMAC_SECRET);
-    res.json({ ok: true, sessionId, closeProof, session: loginRes.session, limitInfo: accessEval });
+    res.json({
+      ok: true,
+      sessionId,
+      closeProof,
+      session: loginRes.session,
+      limitInfo: accessEval,
+      userType: usageLogRes.event.userType,
+    });
   });
 
   // Active usage heartbeat (rejects unauthenticated requests; caps single delta to prevent sleep inflation)
@@ -4792,6 +4859,7 @@ async function startServer() {
     userActivityStore.usageLimits = merged.usageLimits;
     userActivityStore.monitoringAuditLogs = merged.monitoringAuditLogs;
     saveUserActivityStore(DATA_DIR, userActivityStore);
+    backfillUsageLogFromActivityStore(adminUsageTracker.getDocument(), userActivityStore);
     res.json({
       ok: true,
       totalUsers: Object.keys(userActivityStore.users).length,
@@ -4883,6 +4951,38 @@ async function startServer() {
     res.json({
       ok: true,
       usageLimits: updated,
+    });
+  });
+
+  // Strict Master-Admin-Only Live Usage Tracking & Google Drive Sync Endpoints
+  app.get('/api/admin/usage-tracking', requireAdmin, (req: Request, res: Response) => {
+    const rawLimit = typeof req.query.limit === 'string' ? parseInt(req.query.limit, 10) : 100;
+    const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(500, rawLimit)) : 100;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(adminUsageTracker.getLiveSummary(limit));
+  });
+
+  app.post('/api/admin/usage-tracking/sync', requireAdmin, async (_req: Request, res: Response) => {
+    const result = await adminUsageTracker.syncNow('manual');
+    const summary = adminUsageTracker.getLiveSummary(100);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(result.ok ? 200 : 400).json({
+      ok: result.ok,
+      error: result.error,
+      status: result.status,
+      summary,
+    });
+  });
+
+  app.post('/api/admin/usage-tracking/restore', requireAdmin, async (_req: Request, res: Response) => {
+    const result = await adminUsageTracker.restoreFromDriveOnStartup();
+    const summary = adminUsageTracker.getLiveSummary(100);
+    res.setHeader('Cache-Control', 'no-store');
+    res.status(result.restored ? 200 : 400).json({
+      ok: result.restored,
+      restored: result.restored,
+      error: result.error,
+      summary,
     });
   });
 
@@ -5214,10 +5314,17 @@ async function startServer() {
         '[Deploy Check] APP_URL is not configured; set APP_URL to your live Render HTTPS URL for Google Drive OAuth callbacks.'
       );
     }
+    const adminDriveCfg = getAdminUsageDriveConfig();
+    if (!adminDriveCfg.configured) {
+      console.warn(
+        `[Deploy Check] Admin Usage Drive sync is not configured (${adminDriveCfg.missingVariables.join(', ')}). Set these env vars on Render so usage_log.json persists across restarts.`
+      );
+    }
   }
 
   let backupSchedulerTimer: NodeJS.Timeout | null = null;
   let adminEmailSchedulerTimer: NodeJS.Timeout | null = null;
+  let adminUsageSchedulerTimer: NodeJS.Timeout | null = null;
   const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`TM Cashbook (Powered by TM Digital) Server running on http://0.0.0.0:${PORT}`);
     backupSchedulerTimer = startDailyBackupScheduler({
@@ -5240,6 +5347,7 @@ async function startServer() {
         saveDatabase(db, undefined, { markAdminMutation: false });
       },
     });
+    adminUsageSchedulerTimer = adminUsageTracker.startScheduler();
   });
   server.keepAliveTimeout = 65000;
   server.headersTimeout = 66000;
@@ -5256,6 +5364,10 @@ async function startServer() {
     if (adminEmailSchedulerTimer) {
       clearInterval(adminEmailSchedulerTimer);
       adminEmailSchedulerTimer = null;
+    }
+    if (adminUsageSchedulerTimer) {
+      clearInterval(adminUsageSchedulerTimer);
+      adminUsageSchedulerTimer = null;
     }
     const forceExitTimer = setTimeout(() => {
       process.exit(0);

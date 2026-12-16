@@ -49,3 +49,21 @@ services:
         value: "18"
       - key: GEMINI_API_KEY
         sync: false
+      - key: ADMIN_USAGE_DRIVE_EMAIL
+        sync: false
+      - key: ADMIN_USAGE_DRIVE_FOLDER
+        value: "TM Cash Flow Admin"
+      - key: ADMIN_DRIVE_REFRESH_TOKEN
+        sync: false
+      - key: ADMIN_DRIVE_CLIENT_ID
+        sync: false
+      - key: ADMIN_DRIVE_CLIENT_SECRET
+        sync: false
+      - key: ADMIN_DRIVE_SERVICE_ACCOUNT_JSON
+        sync: false
+      - key: ADMIN_DRIVE_SERVICE_ACCOUNT_EMAIL
+        sync: false
+      - key: ADMIN_DRIVE_SERVICE_ACCOUNT_PRIVATE_KEY
+        sync: false
+      - key: ADMIN_DRIVE_IMPERSONATE_EMAIL
+        sync: false
